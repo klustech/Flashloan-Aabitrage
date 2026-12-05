@@ -2,16 +2,16 @@
 
 `BackrunService` stamps every trigger with a stage clock, in ms since receipt:
 
-| Mark | Stage |
-|---|---|
-| T0 | trigger received |
-| T1 | dequeued |
-| T2 | canonical parent verified |
-| T3 | post-trigger state predicted |
-| T4 | routes quoted and sized |
-| T5 | funding selected |
-| T6 | ordered bundle simulated |
-| T7 | decision recorded (`latencyMs`) |
+| Mark    | Stage                             |
+| ------- | --------------------------------- |
+| T0      | trigger received                  |
+| T1      | dequeued                          |
+| T2      | canonical parent verified         |
+| T3      | post-trigger state predicted      |
+| T4      | routes quoted and sized           |
+| T5      | funding selected                  |
+| T6      | ordered bundle simulated          |
+| T7      | decision recorded (`latencyMs`)   |
 | T8 / T9 | LIVE execution started / returned |
 
 The clock is journaled on SIMULATED and final rows and summarized in
