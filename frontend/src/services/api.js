@@ -93,43 +93,6 @@ export const setUnauthorizedHandler = (handler) => {
   unauthorizedHandler = typeof handler === "function" ? handler : null;
 };
 
-// Market Data
-export const getCurrentPrices = async () => {
-  const response = await API.get("/api/market-data");
-  return response.data;
-};
-
-// Trigger arbitrage route
-export const triggerArbitrage = async () => {
-  const response = await API.post("/api/trigger-arbitrage");
-  return response.data;
-};
-
-// Fetch bot logs
-/**
- * Fetch a paginated slice of bot logs.
- *
- * @param {Object} options
- * @param {number} [options.offset=0] - Line offset (0-indexed) to start reading from.
- * @param {number} [options.limit=100] - Maximum number of log lines to return (capped server-side).
- * @param {string} [options.file="bot.log"] - Optional log filename relative to the project root.
- * @returns {Promise<{logs: string[], offset: number, limit: number, nextOffset: number|null, hasMore: boolean, file: string}>}
- */
-export const getBotLogs = async ({
-  offset = 0,
-  limit = 100,
-  file = "bot.log",
-} = {}) => {
-  const response = await API.get("/api/bot-logs", {
-    params: {
-      offset,
-      limit,
-      file,
-    },
-  });
-  return response.data;
-};
-
 // Get current settings
 export const getSettings = async () => {
   const response = await API.get("/api/settings");
@@ -145,12 +108,6 @@ export const updateSettings = async (settings) => {
   const parsedSettings = settingsResponseSchema.parse(response.data.settings);
 
   return { ...response.data, settings: parsedSettings };
-};
-
-// Start the bot
-export const startBot = async () => {
-  const response = await API.post("/api/start-bot");
-  return response.data;
 };
 
 // Stop the bot
@@ -190,27 +147,6 @@ export const simulateProfit = async (params) => {
   return response.data;
 };
 
-// Get bot health status
-export const getHealth = async () => {
-  const response = await API.get("/api/health");
-  return response.data;
-};
-
-// Get current market data with specific token pair
-export const getMarketData = async (tokenA, tokenB) => {
-  const params = {};
-  if (tokenA) params.tokenA = tokenA;
-  if (tokenB) params.tokenB = tokenB;
-  const response = await API.get("/api/market-data", { params });
-  return response.data;
-};
-
-// Get daily statistics
-export const getDailyStats = async () => {
-  const response = await API.get("/api/daily-stats");
-  return response.data;
-};
-
 // Get ML model statistics
 export const getMLStats = async () => {
   const response = await API.get("/api/ml-stats");
@@ -229,111 +165,6 @@ export const getBotStatus = async () => {
   return response.data;
 };
 
-// Get circuit breaker status
-export const getCircuitBreakerStatus = async () => {
-  const response = await API.get("/api/circuit-breaker");
-  return response.data;
-};
-
-// Get timelock operations
-export const getTimelockOperations = async () => {
-  const response = await API.get("/api/timelock/operations");
-  return response.data;
-};
-
-// Schedule timelock operation
-export const scheduleTimelockOperation = async (operation) => {
-  const response = await API.post("/api/timelock/schedule", operation);
-  return response.data;
-};
-
-// Execute timelock operation
-export const executeTimelockOperation = async (operationId) => {
-  const response = await API.post(`/api/timelock/execute/${operationId}`);
-  return response.data;
-};
-
-// Cancel timelock operation
-export const cancelTimelockOperation = async (operationId) => {
-  const response = await API.post(`/api/timelock/cancel/${operationId}`);
-  return response.data;
-};
-
-// Get Connext cross-chain status
-export const getConnextStatus = async (token) => {
-  const params = token ? { token } : {};
-  const response = await API.get("/api/connext/status", { params });
-  return response.data;
-};
-
-// Forward profits via Connext
-export const forwardProfits = async (params) => {
-  const response = await API.post("/api/connext/forward", params);
-  return response.data;
-};
-
-// Get Connext transfer history
-export const getConnextTransferHistory = async (limit = 20) => {
-  const response = await API.get("/api/connext/transfers", {
-    params: { limit },
-  });
-  return response.data;
-};
-
-// Get pending Connext transfers
-export const getPendingConnextTransfers = async () => {
-  const response = await API.get("/api/connext/transfers/pending");
-  return response.data;
-};
-
-// Check specific Connext transfer status
-export const checkConnextTransferStatus = async (transferId) => {
-  const response = await API.get(`/api/connext/transfers/${transferId}`);
-  return response.data;
-};
-
-// Get gas price recommendations
-export const getGasEstimate = async () => {
-  const response = await API.get("/api/gas-estimate");
-  return response.data;
-};
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Tier-1 Competitive Features API
 // ─────────────────────────────────────────────────────────────────────────────
-
-// Get Tier-1 feature status
-export const getTier1Status = async () => {
-  const response = await API.get("/api/tier1/status");
-  return response.data;
-};
-
-// Pause trading
-export const pauseTrading = async (reason) => {
-  const response = await API.post("/api/tier1/pause-trading", { reason });
-  return response.data;
-};
-
-// Resume trading via risk manager
-export const resumeTrading = async () => {
-  const response = await API.post("/api/tier1/resume-trading");
-  return response.data;
-};
-
-// Force resume trading (bypass cooldown)
-export const forceResumeTrading = async () => {
-  const response = await API.post("/api/tier1/force-resume-trading");
-  return response.data;
-};
-
-// Get multi-relay statistics
-export const getRelayStats = async () => {
-  const response = await API.get("/api/tier1/relay-stats");
-  return response.data;
-};
-
-// Get incremental graph statistics
-export const getGraphStats = async () => {
-  const response = await API.get("/api/tier1/graph-stats");
-  return response.data;
-};
