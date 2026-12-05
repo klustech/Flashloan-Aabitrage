@@ -61,9 +61,9 @@ jobs:
       packages: write
 
     outputs:
-      bot-image: ${{ steps.meta-bot.outputs.tags }}
-      ml-image: ${{ steps.meta-ml.outputs.tags }}
-      frontend-image: ${{ steps.meta-frontend.outputs.tags }}
+      bot-image: ${{ steps.images.outputs.bot }}
+      ml-image: ${{ steps.images.outputs.ml }}
+      frontend-image: ${{ steps.images.outputs.frontend }}
       version: ${{ steps.version.outputs.version }}
 
     steps:
@@ -92,6 +92,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push bot image
+        id: build-bot
         uses: docker/build-push-action@v5
         with:
           context: .
@@ -110,6 +111,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push ML image
+        id: build-ml
         uses: docker/build-push-action@v5
         with:
           # ML sources live at the repo root (/ml), so build from the root context.
@@ -129,12 +131,39 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push frontend image
+        id: build-frontend
         uses: docker/build-push-action@v5
         with:
           context: ./frontend
           push: true
           tags: ${{ steps.meta-frontend.outputs.tags }}
           labels: ${{ steps.meta-frontend.outputs.labels }}
+
+      # metadata-action emits one tag per line (version and latest); a
+      # multi-line value breaks `kubectl set image`. Roll out the exact image
+      # that was pushed, by digest, with the lowercased name metadata-action uses.
+      - name: Pin image references by digest
+        id: images
+        env:
+          BOT_META: ${{ steps.meta-bot.outputs.json }}
+          BOT_DIGEST: ${{ steps.build-bot.outputs.digest }}
+          ML_META: ${{ steps.meta-ml.outputs.json }}
+          ML_DIGEST: ${{ steps.build-ml.outputs.digest }}
+          FRONTEND_META: ${{ steps.meta-frontend.outputs.json }}
+          FRONTEND_DIGEST: ${{ steps.build-frontend.outputs.digest }}
+        run: |
+          set -euo pipefail
+          ref() {
+            local name
+            name=$(jq -r '.tags[0]' <<<"$1" | sed 's/:[^:/]*$//')
+            [[ -n "$name" && "$2" == sha256:* ]] || { echo "Missing image name or digest" >&2; exit 1; }
+            printf '%s@%s' "$name" "$2"
+          }
+          # Plain assignments, so a failed lookup stops the step under set -e.
+          bot=$(ref "$BOT_META" "$BOT_DIGEST")
+          ml=$(ref "$ML_META" "$ML_DIGEST")
+          frontend=$(ref "$FRONTEND_META" "$FRONTEND_DIGEST")
+          printf 'bot=%s\nml=%s\nfrontend=%s\n' "$bot" "$ml" "$frontend" >> "$GITHUB_OUTPUT"
 
   deploy-contracts:
     needs: build-and-push
@@ -145,10 +174,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use Node.js 20
+      - name: Use Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
@@ -171,10 +200,16 @@ jobs:
       # Aave bytecode and writes runtime/deployment.json with the expected code
       # hash that LIVE readiness verifies. hardhat.config.js signs with PRIVATE_KEY.
       - name: Deploy contracts to mainnet
+        # OPERATOR_ADDRESS is part of the production profile, so it must equal
+        # the value the 'Backrun validation' full run used (the same repository
+        # variable), or the validation report will not match this deploy.
         env:
           MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
           PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+          GOVERNANCE_ADDRESS: ${{ vars.GOVERNANCE_ADDRESS }}
+          OPERATOR_ADDRESS: ${{ vars.OPERATOR_ADDRESS }}
           PROFIT_RECIPIENT: ${{ vars.PROFIT_RECIPIENT }}
+          TIMELOCK_MIN_DELAY_SEC: ${{ vars.TIMELOCK_MIN_DELAY_SEC || '86400' }}
         run: npm run deploy:production
 
       - name: Upload deployment manifest
@@ -195,6 +230,9 @@ jobs:
     if: ${{ !cancelled() && needs.build-and-push.result == 'success' && needs.deploy-contracts.result == 'skipped' }}
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      # Pushing the release-* tag needs write access; nothing else is used.
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
@@ -215,34 +253,36 @@ jobs:
           echo "Backup created for rollback if needed"
 
       - name: Update deployment images
+        id: set-images
+        env:
+          BOT_IMAGE: ${{ needs.build-and-push.outputs.bot-image }}
+          ML_IMAGE: ${{ needs.build-and-push.outputs.ml-image }}
+          FRONTEND_IMAGE: ${{ needs.build-and-push.outputs.frontend-image }}
         run: |
-          kubectl set image deployment/bot-logic-deploy \
-            bot-logic=${{ needs.build-and-push.outputs.bot-image }} \
-            -n flashloan-arb
-
-          kubectl set image deployment/ml-scorer-deploy \
-            ml-scorer=${{ needs.build-and-push.outputs.ml-image }} \
-            -n flashloan-arb
-
-          kubectl set image deployment/frontend-deploy \
-            frontend=${{ needs.build-and-push.outputs.frontend-image }} \
-            -n flashloan-arb
+          set -euo pipefail
+          kubectl set image deployment/bot-logic-deploy "bot-logic=$BOT_IMAGE" -n flashloan-arb
+          kubectl set image deployment/ml-scorer-deploy "ml-scorer=$ML_IMAGE" -n flashloan-arb
+          kubectl set image deployment/frontend-deploy "frontend=$FRONTEND_IMAGE" -n flashloan-arb
 
       - name: Wait for rollout
+        id: rollout
         run: |
           kubectl rollout status deployment/bot-logic-deploy -n flashloan-arb --timeout=300s
           kubectl rollout status deployment/ml-scorer-deploy -n flashloan-arb --timeout=300s
           kubectl rollout status deployment/frontend-deploy -n flashloan-arb --timeout=300s
 
       - name: Verify deployment health
+        id: health
         run: |
           sleep 60
 
           # Check pod status
           kubectl get pods -n flashloan-arb
 
-          # Check bot health (server.js exposes /healthz)
-          kubectl exec -n flashloan-arb deploy/bot-logic-deploy -- curl -fs http://localhost:3001/healthz
+          # Check bot health (server.js exposes /healthz). The node:22-alpine
+          # image has no curl, so use Node's built-in fetch.
+          kubectl exec -n flashloan-arb deploy/bot-logic-deploy -- \
+            node -e "fetch('http://127.0.0.1:3001/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 
       - name: Tag release
         env:
@@ -256,8 +296,10 @@ jobs:
         run: |
           echo "Production deployment completed: ${{ needs.build-and-push.outputs.version }}"
 
+      # Roll back only when the rollout itself failed. A failed release-tag
+      # push or notification must not undo a healthy deployment.
       - name: Rollback on failure
-        if: failure()
+        if: failure() && (steps.set-images.outcome == 'failure' || steps.rollout.outcome == 'failure' || steps.health.outcome == 'failure')
         run: |
           echo "Deployment failed, initiating rollback..."
           kubectl rollout undo deployment/bot-logic-deploy -n flashloan-arb

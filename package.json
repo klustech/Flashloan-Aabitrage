@@ -81,6 +81,7 @@
     "hardhat-deploy": "^1.0.2",
     "hardhat-gas-reporter": "^2.2.3",
     "husky": "^9.1.7",
+    "js-yaml": "^4.3.2",
     "mocha": "^11.0.1",
     "solc": "0.8.20",
     "solidity-coverage": "^0.8.16",

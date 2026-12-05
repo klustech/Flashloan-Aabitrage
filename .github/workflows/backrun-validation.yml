@@ -79,6 +79,9 @@ jobs:
     timeout-minutes: 300
     env:
       MAINNET_RPC_URL: ${{ secrets.MAINNET_ARCHIVE_RPC_URL }}
+      # Part of the production profile fingerprint: deploy-production.yml
+      # deploys with the same variable, so the report matches that deploy.
+      OPERATOR_ADDRESS: ${{ vars.OPERATOR_ADDRESS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
