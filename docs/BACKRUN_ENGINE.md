@@ -20,13 +20,13 @@ MEV-Share does not disclose the signed transaction, and the event `hash` is a
 matchmaker double hash that cannot be looked up on chain. The two order-flow paths
 therefore differ end to end:
 
-| | Public pending / custom | MEV-Share |
-|---|---|---|
-| Trigger | Authentic signed raw transaction | Hint: double hash + shared logs |
-| Post-trigger state | Trigger mined on the fork; its receipt logs pick touched pools | Shared Swap/Sync log data written into pool storage on the fork, each write read back through the pool's getters |
-| Freshness checks | Trigger still pending, not landed, sender nonce unchanged | Not possible; the bundle can only land with the trigger |
+|                           | Public pending / custom                                                      | MEV-Share                                                                                                                                                       |
+| ------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Trigger                   | Authentic signed raw transaction                                             | Hint: double hash + shared logs                                                                                                                                 |
+| Post-trigger state        | Trigger mined on the fork; its receipt logs pick touched pools               | Shared Swap/Sync log data written into pool storage on the fork, each write read back through the pool's getters                                                |
+| Freshness checks          | Trigger still pending, not landed, sender nonce unchanged                    | Not possible; the bundle can only land with the trigger                                                                                                         |
 | Pre-submission simulation | Local ordered fork bundle and relay `eth_callBundle` of `[trigger, backrun]` | Local fork simulation of the backrun on the derived state. Relays cannot simulate `{hash}` bundles (`mev_simBundle` accepts only matched, fully signed bundles) |
-| Submission | `eth_sendBundle [rawTrigger, backrun]` | `mev_sendBundle {body:[{hash},{tx, canRevert:false}]}`, one backrun, `inclusion.block = maxBlock = N+1` |
+| Submission                | `eth_sendBundle [rawTrigger, backrun]`                                       | `mev_sendBundle {body:[{hash},{tx, canRevert:false}]}`, one backrun, `inclusion.block = maxBlock = N+1`                                                         |
 
 A hint is usable only if every log emitted by a tracked pool is one of:
 

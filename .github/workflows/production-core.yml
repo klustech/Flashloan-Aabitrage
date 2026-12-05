@@ -1,7 +1,7 @@
 name: Production core
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, "feature/**"]
   pull_request:
     branches: [main]
   workflow_call:
@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: '22', cache: npm}
+        with: { node-version: "22", cache: npm }
       - run: npm ci --ignore-scripts --legacy-peer-deps
       - run: cd server && npm ci --ignore-scripts --legacy-peer-deps
       - run: npm run test:core
@@ -45,19 +45,24 @@ jobs:
     services:
       postgres:
         image: postgres:16
-        env: {POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: arbitrage_test}
-        ports: ['5432:5432']
+        env:
+          {
+            POSTGRES_USER: postgres,
+            POSTGRES_PASSWORD: postgres,
+            POSTGRES_DB: arbitrage_test,
+          }
+        ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 10s --health-retries 5
     env:
       PG_USER: postgres
       PG_PASSWORD: postgres
       PG_HOST: localhost
       PG_DB: arbitrage_test
-      PG_PORT: '5432'
+      PG_PORT: "5432"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: '22', cache: npm}
+        with: { node-version: "22", cache: npm }
       - run: npm ci --ignore-scripts --legacy-peer-deps
       - run: npm run db:migrate:executions
       - run: node scripts/check-execution-persistence.js
