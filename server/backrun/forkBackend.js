@@ -4,6 +4,7 @@ const { checkSignal } = require("../bot/asyncControl");
 const { validateRaw, validateCanonicalRaw } = require("./rawTransaction");
 const { divergenceError } = require("./errors");
 const { ForkStateWriter } = require("./mevShareHints");
+const { nextBaseFee } = require("../execution/builderTip");
 const fs = require("fs"),
   path = require("path"),
   { randomUUID } = require("crypto");
@@ -48,14 +49,6 @@ function assertLocalForkUrl(url) {
     !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)
   )
     throw new Error("Backrun fork RPC must be a dedicated loopback node");
-}
-function nextBaseFee(block) {
-  const base = bn(block.baseFeePerGas),
-    target = bn(block.gasLimit).div(2),
-    used = bn(block.gasUsed);
-  if (used.eq(target)) return base;
-  const delta = base.mul(used.sub(target).abs()).div(target).div(8);
-  return used.gt(target) ? base.add(delta.gt(0) ? delta : 1) : base.sub(delta);
 }
 async function latestBlock(provider) {
   const raw = await provider.send("eth_getBlockByNumber", ["latest", false]);

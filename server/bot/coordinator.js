@@ -8,6 +8,13 @@ const { PoolRegistry, edge, poolKey } = require("../market/poolRegistry");
 const { createProvider, pinnedBlock } = require("../market/marketState");
 const { createAdapters } = require("../dex");
 const { FlashloanSources } = require("../flashloan/sources");
+// A candidate whose priced gross misses a cost. The message is the ledger
+// reason; the amounts go into the rejection row.
+function unprofitable(reason, economics) {
+  const err = new Error(reason);
+  err.economics = economics;
+  return err;
+}
 // The executor entry point that borrows from the chosen flash-loan source.
 const executorEntry = (terms) =>
   terms?.source === "balancer"
@@ -111,7 +118,9 @@ class Coordinator {
   emit(type, value) {
     eventBus.emit(type, serialize(value));
   }
-  async reject(candidate, reason) {
+  // `details` carries the scan block and, where the candidate was priced, the
+  // amounts that decided it, so thresholds can be tuned from the ledger.
+  async reject(candidate, reason, details = {}) {
     const row = this.ledger.queueDropped({
       id: crypto.randomUUID(),
       candidateId: candidate.id,
@@ -122,6 +131,7 @@ class Coordinator {
       borrowToken: candidate.borrowToken,
       token: this.tokens.get(candidate.borrowToken),
       discoveredAt: Date.now(),
+      ...details,
     });
     this.emit("opportunity_rejected", row);
   }
@@ -370,11 +380,28 @@ class Coordinator {
       block.number,
       signal
     );
-    const gross = quote.expectedFinalAmount
-      .sub(amount)
-      .sub(this.flashloan.fee(amount, terms));
-    if (gross.lte(this.minimumProfit(route.borrowToken)))
-      throw new Error("Not profitable after premium");
+    const beforeFee = quote.expectedFinalAmount.sub(amount),
+      flashloanFee = this.flashloan.fee(amount, terms),
+      gross = beforeFee.sub(flashloanFee),
+      minimum = this.minimumProfit(route.borrowToken);
+    // Which cost the gross falls short of decides what could rescue it: a
+    // cheaper lender for the fee, a lower floor for the minimum profit.
+    if (gross.lte(minimum))
+      throw unprofitable(
+        beforeFee.lte(0)
+          ? "loss_before_flash_fee"
+          : gross.lte(0)
+          ? "below_flash_fee"
+          : "below_min_profit",
+        {
+          borrowAmount: amount,
+          expectedFinalAmount: quote.expectedFinalAmount,
+          flashloanFee,
+          flashloanSource: terms.source || "aave",
+          grossProfit: gross,
+          minimumRequiredProfit: minimum,
+        }
+      );
     const nativeGross = await abortable(
       this.converter(route.borrowToken).toNative(gross, block.number),
       signal
@@ -387,6 +414,8 @@ class Coordinator {
     const tip = builderTip({
       profitNativeWei: nativeGross,
       baseFeePerGas: block.baseFeePerGas,
+      parentGasUsed: block.gasUsed,
+      parentGasLimit: block.gasLimit,
       gasLimit: seedGas,
       maxBuilderShareBps: this.profile.maxBuilderShareBps,
       maxPriorityFeePerGas: utils.parseUnits("5", "gwei"),
@@ -454,6 +483,8 @@ class Coordinator {
     const tip = builderTip({
       profitNativeWei: nativeGross,
       baseFeePerGas: block.baseFeePerGas,
+      parentGasUsed: block.gasUsed,
+      parentGasLimit: block.gasLimit,
       gasLimit,
       maxBuilderShareBps: this.profile.maxBuilderShareBps,
       maxPriorityFeePerGas: utils.parseUnits("5", "gwei"),
@@ -476,6 +507,7 @@ class Coordinator {
       signal
     );
     economics.gasEstimation = "executor_estimate_with_margin";
+    economics.flashloanSource = terms.source || "aave";
     const minProfit = economics.minimumRequiredProfit
       .add(economics.estimatedGasCostBorrowToken)
       .add(economics.estimatedBuilderPaymentBorrowToken);
@@ -500,14 +532,19 @@ class Coordinator {
     const head = await abortable(pinnedBlock(this.provider), signal);
     if (head.hash !== block.hash)
       throw abortError("Quote expired across chain head");
-    executionGuard({
-      route,
-      quote,
-      economics,
-      profile: this.profile,
-      head: head.number,
-      signal,
-    });
+    try {
+      executionGuard({
+        route,
+        quote,
+        economics,
+        profile: this.profile,
+        head: head.number,
+        signal,
+      });
+    } catch (err) {
+      err.economics = economics;
+      throw err;
+    }
     const profitRecipient = await abortable(
       this.contract.profitRecipient({ blockTag: block.number }),
       signal
@@ -586,7 +623,14 @@ class Coordinator {
                 route.spreadPpm &&
                 route.spreadPpm.lte(terms.premiumBps * 100)
               ) {
-                await this.reject(candidate, "marginal_spread_below_premium");
+                await this.reject(candidate, "marginal_spread_below_premium", {
+                  stateBlock: block.number,
+                  marginal: {
+                    spreadPpm: route.spreadPpm,
+                    premiumBps: terms.premiumBps,
+                    flashloanSource: terms.source || "aave",
+                  },
+                });
                 return;
               }
               const bounds = this.bounds(route, terms);
@@ -608,7 +652,10 @@ class Coordinator {
               );
               if (!result.economics.profitable) {
                 checkSignal(screenSignal);
-                await this.reject(candidate, "exact_screen_not_profitable");
+                await this.reject(candidate, "exact_screen_not_profitable", {
+                  stateBlock: block.number,
+                  economics: result.economics,
+                });
                 return;
               }
               const netNative = await abortable(
@@ -624,7 +671,10 @@ class Coordinator {
             } catch (err) {
               if (err.name === "AbortError") throw err;
               checkSignal(screenSignal);
-              await this.reject(candidate, err.message);
+              await this.reject(candidate, err.message, {
+                stateBlock: block.number,
+                ...(err.economics && { economics: err.economics }),
+              });
             }
           },
           screenSignal
@@ -740,7 +790,11 @@ class Coordinator {
             signal
           );
           finalists.push({ ...sized, terms: item.terms, netNative });
-        } else await this.reject(item.route, "no_profitable_exact_size");
+        } else
+          await this.reject(item.route, "no_profitable_exact_size", {
+            stateBlock: block.number,
+            ...(sized && { economics: sized.economics }),
+          });
       }
       this.scanStats.stageTimes.sizingMs = Date.now() - sizingStarted;
       finalists.sort((a, b) => (a.netNative.gt(b.netNative) ? -1 : 1));
@@ -755,7 +809,10 @@ class Coordinator {
           break;
         } catch (err) {
           if (err.name === "AbortError") throw err;
-          await this.reject(best.quote.route, err.message);
+          await this.reject(best.quote.route, err.message, {
+            stateBlock: block.number,
+            ...(err.economics && { economics: err.economics }),
+          });
         }
       }
       this.scanStats.stageTimes.preparationMs = Date.now() - preparationStarted;

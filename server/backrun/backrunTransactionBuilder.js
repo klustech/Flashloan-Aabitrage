@@ -78,6 +78,8 @@ class BackrunTransactionBuilder {
       builderTip({
         profitNativeWei: nativeProfit,
         baseFeePerGas: candidate.block.baseFeePerGas,
+        parentGasUsed: candidate.block.gasUsed,
+        parentGasLimit: candidate.block.gasLimit,
         gasLimit: gas,
         maxBuilderShareBps: this.profile.maxBuilderShareBps,
         maxPriorityFeePerGas: utils.parseUnits("5", "gwei"),

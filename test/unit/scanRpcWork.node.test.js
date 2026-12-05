@@ -218,7 +218,7 @@ test("an unprofitable route is rejected before its profit is converted to ETH", 
         number: 1,
       }
     ),
-    /Not profitable after premium/
+    /loss_before_flash_fee/
   );
   assert.equal(conversions, 0);
 });

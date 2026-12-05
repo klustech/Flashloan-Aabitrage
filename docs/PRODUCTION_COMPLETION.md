@@ -73,7 +73,7 @@ Repeated SIMULATED records are expected in PAPER because no transaction consumes
 
 All token amounts are integer base units with token-specific decimals. Gas is native ETH. Builder payment uses a bounded share of executable profit converted into ETH. The transaction pays builders through priority fees; direct coinbase transfers are unsupported and rejected by simulation validation.
 
-Gas and builder costs are allocated from one exact-output borrow-token → WETH quote for the aggregate native cost, so conversion price impact is not understated by converting each cost independently. Predicted gas uses a conservative next-block base fee and gas-limit margin. Receipt gas uses `gasUsed × effectiveGasPrice`; priority fees are displayed separately but included only once in net P&L.
+Gas and builder costs are allocated from one exact-output borrow-token → WETH quote for the aggregate native cost, so conversion price impact is not understated by converting each cost independently. Predicted gas is priced at the signed gas limit (the executor's estimate plus 20%) and the exact base fee of the target block. A bundle targets only the block after the one it was priced at, so that base fee follows from the parent block by EIP-1559; only when the parent's gas figures are missing does the worst case, 12.5% above the parent's, apply. Receipt gas uses `gasUsed × effectiveGasPrice`; priority fees are displayed separately but included only once in net P&L.
 
 Realized gross token profit comes from the executor's profit-transfer event. Recipient before/after block balance changes are recorded separately because other transactions in the same block can affect that balance. Receipt costs are valued at the receipt block using an exact-output quote. This is an executable valuation of gas, not a claim that the token-to-ETH conversion itself occurred.
 
@@ -91,6 +91,73 @@ Each round trip to the node costs the scan budget, so the scan avoids the ones t
 `SCREENING_CONCURRENCY` multiplies the request rate, because each evaluation makes sequential V3 quoter calls. Raise it, together with `EXACT_QUOTE_CANDIDATES`, only with an RPC plan or node that allows the extra calls per second.
 
 `npm run scan:benchmark` times screening and sizing through the real coordinator, adapters, quote engine and sizer against a simulated node with a fixed delay per call, and counts the calls (see [LATENCY_TESTING.md](validation/LATENCY_TESTING.md#post-block-scan)).
+
+## Tuning the thresholds
+
+Three settings decide whether a priced candidate becomes a trade:
+
+- `BORROW_MIN_PROFIT_<SYMBOL>` (arbitrage) and `BACKRUN_MIN_PROFIT_<SYMBOL>`
+  (backruns): the expected profit left after the flash-loan fee, gas and the
+  builder payment. It is a margin against misprediction, since the executor
+  enforces it on chain together with the costs.
+- `MAX_BUILDER_SHARE_BPS` (default 1500): the share of the gross paid to the
+  block builder as priority fee, capped at 5 gwei per gas. Builders order by
+  payment, so a lower share keeps more of each trade and wins fewer blocks.
+- `FLASHLOAN_SOURCES`: which lenders' fees a trade must beat.
+
+Change them from evidence, not by feel. Every rejected arbitrage candidate is
+a `DROPPED` ledger row with its reason, its scan block (`stateBlock`) and,
+where it was priced, the amounts that decided it (`economics`):
+
+| Reason                          | Meaning                                                                   | What could rescue it                  |
+| ------------------------------- | ------------------------------------------------------------------------- | ------------------------------------- |
+| `marginal_spread_below_premium` | Marginal spread at or below the lender's fee (`marginal`)                 | A cheaper lender                      |
+| `loss_before_flash_fee`         | The route returns less than it borrows                                    | Nothing                               |
+| `below_flash_fee`               | Gains less than the flash-loan fee                                        | A cheaper lender                      |
+| `below_min_profit`              | Gains more than the fee but no more than the floor, before gas            | At most a lower floor (gas still due) |
+| `exact_screen_not_profitable`   | Net of estimated gas and builder payment, below the floor or not positive | A lower floor or builder share        |
+| `no_profitable_exact_size`      | No size in the search cleared the floor (economics of the best size)      | A lower floor or builder share        |
+| `Net profit below minimum`      | Below the floor at the measured gas estimate                              | A lower floor or builder share        |
+
+These replace the single `Not profitable after premium` reason of earlier
+ledgers, which recorded no amounts. Screening prices gas with a heuristic
+(`gasEstimation: screening_heuristic`); only `Net profit below minimum` uses
+the executor's own estimate.
+
+`npm run thresholds:report` reads the ledger (`EXECUTION_LEDGER_PATH`, or
+`--ledger <path>`) as a stream and reports, per borrow token:
+
+- rejections by reason, as rows and as distinct routes (a gap that lasts
+  several blocks is one route but several rows);
+- how many candidates priced net of costs would pass at 0%, 10%, 25%, 50% and
+  100% of their floor, with their expected net, and an upper bound for those
+  rejected on gross before gas;
+- how many the builder payment alone rejected, and how many only a cheaper
+  lender could rescue;
+- for submitted trades (LIVE only): the share that landed, by effective
+  builder share, and realized minus expected net profit over included trades.
+
+Options: `--since <date>` and `--mode PAPER|LIVE` restrict the rows; `--json`
+prints the full result.
+
+How to read it:
+
+- **Floor.** Lower a floor only toward what the evidence covers: the realized
+  shortfall of included trades (the worst `realized minus expected` figure) is
+  the misprediction the floor must absorb. PAPER shows how many candidates a
+  lower floor would admit, never how accurate their prediction is.
+- **Builder share.** PAPER can show what the share costs in candidates, not
+  what it buys in inclusion. Change it only with LIVE inclusion rates by share,
+  or with the backrun builder-competition gate
+  (`npm run backrun:validate:economics`), which reports for each measured
+  backrun the largest share that still leaves the minimum.
+- **Lender.** Many `below_flash_fee` or `marginal_spread_below_premium` rows
+  under `aave` mean the Balancer Vault lacked the token or the size.
+
+The thresholds are part of the profile fingerprint, so changing any of them
+restarts PAPER continuity and commissioning evidence. Compare reports over the
+same kind of period before and after, starting a new ledger file
+(`EXECUTION_LEDGER_PATH`) or using `--since`.
 
 ## Borrow tokens
 

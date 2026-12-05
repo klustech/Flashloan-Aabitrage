@@ -7,6 +7,7 @@ const { FundingEngine } = require("./fundingEngine");
 const { AaveV2 } = require("../flashloan/aaveV2");
 const { checkSignal } = require("../bot/asyncControl");
 const { safeReason } = require("./errors");
+const { nextBaseFee } = require("../execution/builderTip");
 function routeTouches(route, affected) {
   return route.legs.some((l) => affected.has(address(l.poolAddress)));
 }
@@ -155,7 +156,7 @@ class BackrunEngine {
                   const gas = bn(120000 + 130000 * route.legs.length);
                   const gasCost = await post.nativeCost(
                     route.borrowToken,
-                    gas.mul(block.baseFeePerGas).mul(9).add(7).div(8),
+                    gas.mul(nextBaseFee(block)),
                     signal
                   );
                   const decision = await funding.decide({
