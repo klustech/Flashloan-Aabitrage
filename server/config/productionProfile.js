@@ -198,6 +198,16 @@ function productionProfile(env = process.env) {
       250,
       10000
     ),
+    // Candidates evaluated at once during screening, within each batch of
+    // EXACT_QUOTE_CANDIDATES. Each evaluation makes sequential V3 quoter
+    // calls, so this multiplies the request rate: raise it only with an RPC
+    // plan or node that allows the extra calls per second.
+    screeningConcurrency: integer(
+      env.SCREENING_CONCURRENCY || 2,
+      "SCREENING_CONCURRENCY",
+      1,
+      12
+    ),
     rpcConcurrency: integer(
       env.SCAN_RPC_CONCURRENCY || 8,
       "SCAN_RPC_CONCURRENCY",

@@ -107,7 +107,7 @@ class Coordinator {
     eventBus.emit(type, serialize(value));
   }
   async reject(candidate, reason) {
-    const row = {
+    const row = this.ledger.queueDropped({
       id: crypto.randomUUID(),
       candidateId: candidate.id,
       mode: this.state.snapshot().mode,
@@ -117,9 +117,16 @@ class Coordinator {
       borrowToken: candidate.borrowToken,
       token: this.tokens.get(candidate.borrowToken),
       discoveredAt: Date.now(),
-    };
-    await this.ledger.write(row);
+    });
     this.emit("opportunity_rejected", row);
+  }
+  // Writes the cycle's queued rejection rows off the scan's critical path.
+  flushRejections() {
+    this.ledger.flush?.().catch((err) => {
+      this.rejectionFlushErrors = (this.rejectionFlushErrors || 0) + 1;
+      this.emit("ledger_flush_failed", { error: err.message });
+      console.error(`Rejection rows not persisted: ${err.message}`);
+    });
   }
   async initialize() {
     if (this.initialized) return;
@@ -351,12 +358,12 @@ class Coordinator {
     const gross = quote.expectedFinalAmount
       .sub(amount)
       .sub(this.flashloan.fee(amount, terms.premiumBps));
+    if (gross.lte(this.minimumProfit(route.borrowToken)))
+      throw new Error("Not profitable after premium");
     const nativeGross = await abortable(
       this.converter(route.borrowToken).toNative(gross, block.number),
       signal
     );
-    if (gross.lte(this.minimumProfit(route.borrowToken)))
-      throw new Error("Not profitable after premium");
     // Screening/sizing gas is provisional. The selected route must still pass
     // full executor calls, a measured gas estimate and net checks in prepare.
     const seedGas = bn(120000 + 130000 * route.legs.length);
@@ -548,7 +555,7 @@ class Coordinator {
         this.scanStats.screeningBatches++;
         await mapLimit(
           candidates.slice(offset, Math.min(offset + batchSize, cap)),
-          2,
+          this.profile.screeningConcurrency || 2,
           async (candidate) => {
             try {
               checkSignal(screenSignal);
@@ -823,6 +830,7 @@ class Coordinator {
       this.emit("scan_completed", this.latency);
       if (this.state.state === "PAPER" && revision === this.state.revision)
         this.burnIn.record(this.lastCycle);
+      this.flushRejections();
       this.busy = false;
     }
   }
@@ -843,6 +851,7 @@ class Coordinator {
         reason: this.backrunStartError || "not_started",
       },
       readiness: this.readiness,
+      rejectionFlushErrors: this.rejectionFlushErrors || 0,
       relays: this.relays.status(),
       safety: {
         paperOnly: this.profile.paperOnly,

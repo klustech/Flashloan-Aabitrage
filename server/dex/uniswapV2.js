@@ -1,6 +1,6 @@
 const { Contract, constants } = require("ethers");
 const { bn, address } = require("../bot/units");
-const { swapStep } = require("./base");
+const { swapStep, validateOnce, v2AmountOut, v2AmountIn } = require("./base");
 const { mapLimit } = require("../bot/asyncControl");
 const FACTORY = ["function getPair(address,address) view returns (address)"];
 const PAIR = [
@@ -19,7 +19,7 @@ class V2Adapter {
     this.provider = provider;
     this.config = config;
     this.dex = dex;
-    this.validations = new Set();
+    this.validations = new Map();
     this.factory = new Contract(address(config.factory), FACTORY, provider);
     this.router = new Contract(address(config.router), ROUTER, provider);
   }
@@ -83,25 +83,39 @@ class V2Adapter {
       stateTimestamp: Date.now(),
     };
   }
-  async validatePool(leg, blockTag) {
-    const key = `${blockTag}:${leg.poolAddress}:${leg.tokenIn}:${leg.tokenOut}:${leg.router}:${leg.factory}`;
-    if (this.validations.has(key)) return;
-    if (address(leg.router) !== address(this.config.router))
-      throw new Error("Router mismatch");
-    const [factory, pool] = await Promise.all([
-      this.router.factory({ blockTag }),
-      this.factory.getPair(leg.tokenIn, leg.tokenOut, { blockTag }),
-    ]);
-    if (
-      address(factory) !== address(this.config.factory) ||
-      address(pool) !== address(leg.poolAddress)
-    )
-      throw new Error("Exact V2 pool mismatch");
-    if (this.validations.size > 5000) this.validations.clear();
-    this.validations.add(key);
+  validatePool(leg, blockTag) {
+    const key = `${leg.poolAddress}:${leg.tokenIn}:${leg.tokenOut}:${leg.router}:${leg.factory}`;
+    return validateOnce(this.validations, key, async () => {
+      if (address(leg.router) !== address(this.config.router))
+        throw new Error("Router mismatch");
+      const [, pool] = await Promise.all([
+        // The router's factory is the same for every pool: check it once.
+        validateOnce(this.validations, "router", async () => {
+          const factory = await this.router.factory({ blockTag });
+          if (address(factory) !== address(this.config.factory))
+            throw new Error("Exact V2 pool mismatch");
+        }),
+        this.factory.getPair(leg.tokenIn, leg.tokenOut, { blockTag }),
+      ]);
+      if (address(pool) !== address(leg.poolAddress))
+        throw new Error("Exact V2 pool mismatch");
+    });
+  }
+  // The router's getAmountsOut/getAmountsIn are the library formula over the
+  // pair's reserves at the queried block. A leg that carries reserves read at
+  // that same block (stateBlock) therefore gets the router's exact answer
+  // without a request. Anything else asks the router.
+  reservesAt(leg, blockTag) {
+    return (
+      leg.stateBlock === blockTag &&
+      leg.reserveIn !== undefined &&
+      leg.reserveOut !== undefined
+    );
   }
   async quoteExactInput(leg, amount, blockTag) {
     await this.validatePool(leg, blockTag);
+    if (this.reservesAt(leg, blockTag))
+      return v2AmountOut(amount, leg.reserveIn, leg.reserveOut, leg.feeBps);
     const result = await this.router.getAmountsOut(
       amount,
       [leg.tokenIn, leg.tokenOut],
@@ -111,6 +125,8 @@ class V2Adapter {
   }
   async quoteExactOutput(leg, amount, blockTag) {
     await this.validatePool(leg, blockTag);
+    if (this.reservesAt(leg, blockTag))
+      return v2AmountIn(amount, leg.reserveIn, leg.reserveOut, leg.feeBps);
     const result = await this.router.getAmountsIn(
       amount,
       [leg.tokenIn, leg.tokenOut],

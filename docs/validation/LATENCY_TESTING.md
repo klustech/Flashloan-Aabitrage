@@ -44,3 +44,31 @@ burst. Invariants:
 
 Two stress runs (short trigger age, `maxPending = 4`) must shed load through
 expiry and `pending_queue_saturated` rejections.
+
+## Post-block scan
+
+The arbitrage scan that runs on every new block has its own benchmark:
+
+```bash
+npm run scan:benchmark -- --latency-ms 50 --blocks 6 --concurrency 2
+```
+
+It drives the real `Coordinator` cycle, DEX adapters, quote engine and trade
+sizer against `scripts/lib/simulatedDexChain.js`. That is a simulated node that
+answers the adapters' calls from a fixed universe of 63 pools across the five
+scanned tokens and four venues, after `--latency-ms` per call. The ledger is the
+production one: an fsynced journal plus a simulated database write of `--db-ms`.
+The cycle stops before executor simulation, which costs the same fixed calls
+whatever the scan does. Per block it reports screening and sizing time,
+candidates screened, why screening stopped and RPC calls by method.
+
+The pool universe is synthetic. Use the numbers to compare scan versions, not as
+a forecast of mainnet latency or of how many routes will be profitable.
+
+At 50 ms per call, scanning DAI, WETH and USDC (median of five warm blocks):
+
+| Version                                                                        | Concurrency | Screened (of 48) | RPC calls | Screening stopped by           |
+| ------------------------------------------------------------------------------ | ----------- | ---------------- | --------- | ------------------------------ |
+| Before (router V2 quotes, per-block identity checks, per-row rejection writes) | 2           | 18               | 111       | budget, every block            |
+| After                                                                          | 2           | 34               | 71        | budget, every block            |
+| After                                                                          | 4           | 48               | 89        | candidate cap in 4 of 5 blocks |

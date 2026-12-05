@@ -1,6 +1,6 @@
 const { Contract, constants } = require("ethers");
 const { bn, address } = require("../bot/units");
-const { swapStep } = require("./base");
+const { swapStep, validateOnce } = require("./base");
 const { mapLimit } = require("../bot/asyncControl");
 const FACTORY = [
   "function getPool(address,address,uint24) view returns(address)",
@@ -28,7 +28,7 @@ class V3Adapter {
     this.provider = provider;
     this.config = config;
     this.dex = dex;
-    this.validations = new Set();
+    this.validations = new Map();
     this.factory = new Contract(address(config.factory), FACTORY, provider);
     this.router = new Contract(
       address(config.router),
@@ -110,29 +110,35 @@ class V3Adapter {
       stateTimestamp: Date.now(),
     };
   }
-  async validatePool(leg, blockTag) {
-    const key = `${blockTag}:${leg.poolAddress}:${leg.tokenIn}:${leg.tokenOut}:${leg.feeTier}:${leg.router}:${leg.factory}:${leg.quoter}`;
-    if (this.validations.has(key)) return;
-    if (
-      address(leg.router) !== address(this.config.router) ||
-      address(leg.quoter) !== address(this.config.quoter)
-    )
-      throw new Error("V3 adapter mismatch");
-    const [factory, quoteFactory, pool] = await Promise.all([
-      this.router.factory({ blockTag }),
-      this.quoter.factory({ blockTag }),
-      this.factory.getPool(leg.tokenIn, leg.tokenOut, leg.feeTier, {
-        blockTag,
-      }),
-    ]);
-    if (
-      address(factory) !== address(this.config.factory) ||
-      address(quoteFactory) !== address(this.config.factory) ||
-      address(pool) !== address(leg.poolAddress)
-    )
-      throw new Error("Exact V3 pool mismatch");
-    if (this.validations.size > 5000) this.validations.clear();
-    this.validations.add(key);
+  validatePool(leg, blockTag) {
+    const key = `${leg.poolAddress}:${leg.tokenIn}:${leg.tokenOut}:${leg.feeTier}:${leg.router}:${leg.factory}:${leg.quoter}`;
+    return validateOnce(this.validations, key, async () => {
+      if (
+        address(leg.router) !== address(this.config.router) ||
+        address(leg.quoter) !== address(this.config.quoter)
+      )
+        throw new Error("V3 adapter mismatch");
+      const [, pool] = await Promise.all([
+        // The router's and quoter's factories are the same for every pool:
+        // check them once.
+        validateOnce(this.validations, "router+quoter", async () => {
+          const [factory, quoteFactory] = await Promise.all([
+            this.router.factory({ blockTag }),
+            this.quoter.factory({ blockTag }),
+          ]);
+          if (
+            address(factory) !== address(this.config.factory) ||
+            address(quoteFactory) !== address(this.config.factory)
+          )
+            throw new Error("Exact V3 pool mismatch");
+        }),
+        this.factory.getPool(leg.tokenIn, leg.tokenOut, leg.feeTier, {
+          blockTag,
+        }),
+      ]);
+      if (address(pool) !== address(leg.poolAddress))
+        throw new Error("Exact V3 pool mismatch");
+    });
   }
   async quoteExactInput(leg, amount, blockTag) {
     await this.validatePool(leg, blockTag);

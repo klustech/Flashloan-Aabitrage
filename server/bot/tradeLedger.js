@@ -61,6 +61,8 @@ class TradeLedger {
     this.maxRetained = maxRetained;
     this.tornWrites = 0;
     this.archived = { total: 0, reasons: {}, groups: {} };
+    this.queued = [];
+    this.flushing = Promise.resolve(0);
     if (file && fs.existsSync(file))
       for (const row of readJournal(fs.readFileSync(file, "utf8"), this))
         this.records.set(row.id, row);
@@ -124,19 +126,59 @@ class TradeLedger {
     // Database persistence succeeds before the durable local journal. Refuse
     // signing/submission if either storage write fails.
     if (this.persist) await this.persist(row);
-    if (this.file) {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-      const fd = fs.openSync(this.file, "a", 0o600);
-      try {
-        fs.writeSync(fd, JSON.stringify(row) + "\n");
-        fs.fsyncSync(fd);
-      } finally {
-        fs.closeSync(fd);
-      }
-    }
+    this.append([row]);
     this.records.set(row.id, row);
     if (this.records.size > this.maxRetained) this.evict();
     return row;
+  }
+  // Every row in one write and one fsync.
+  append(rows) {
+    if (!this.file || !rows.length) return;
+    fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
+    const fd = fs.openSync(this.file, "a", 0o600);
+    try {
+      fs.writeSync(fd, rows.map((row) => JSON.stringify(row) + "\n").join(""));
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+  // A scan rejects dozens of candidates per block, and each becomes a new
+  // DROPPED row. Those rows are evidence, never trade state, so the scan
+  // queues them instead of waiting on a database write and an fsync for each
+  // one; flush() writes the batch afterwards. Trade rows (anything that can
+  // lead to signing) still go through write() and are durable before it
+  // returns. Queued rows not yet flushed are lost if the process dies.
+  queueDropped(record) {
+    if (record.status !== "DROPPED" || this.records.has(record.id))
+      throw new Error("Only new DROPPED rows can be queued");
+    const row = serialize({ ...record, updatedAt: Date.now() });
+    this.queued.push(row);
+    return row;
+  }
+  // Flushes run one after another, in queue order. A database failure still
+  // journals the batch locally, then rejects so the caller can report it.
+  flush() {
+    const rows = this.queued.splice(0);
+    this.flushing = this.flushing
+      .catch(() => {})
+      .then(async () => {
+        if (!rows.length) return 0;
+        let failure = null;
+        if (this.persist)
+          for (const row of rows)
+            try {
+              await this.persist(row);
+            } catch (err) {
+              failure ||= err;
+            }
+        this.append(rows);
+        for (const row of rows) this.records.set(row.id, row);
+        if (this.records.size > this.maxRetained) this.evict();
+        if (failure) throw failure;
+        return rows.length;
+      });
+    return this.flushing;
   }
   recent(limit = 100) {
     return [...this.records.values()]

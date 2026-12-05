@@ -215,26 +215,33 @@ test("five-token PAPER cycle discovers a known profitable V2 route beyond mislea
   assert.ok(c.scanStats.screened <= 48);
   assert.equal(c.scanStats.screeningStopReason, "enough_profitable");
 });
-test("progressive screening reaches profitable candidates after several failed batches with at most two concurrent evaluations", async () => {
-  const f = screenFixture(30);
-  let active = 0,
-    peak = 0;
-  f.c.evaluate = async (route, amount) => {
-    active++;
-    peak = Math.max(peak, active);
-    await tick();
-    active--;
-    if (route.id !== "10") throw new Error("Not profitable after premium");
-    return {
-      quote: { route, borrowAmount: amount },
-      economics: { profitable: true, expectedNetProfit: bn(10) },
+test("progressive screening reaches profitable candidates after several failed batches, at most SCREENING_CONCURRENCY at a time", async () => {
+  for (const [profile, expectedPeak] of [
+    [{}, 2],
+    [{ screeningConcurrency: 4 }, 4],
+    // Concurrency never exceeds one batch.
+    [{ screeningConcurrency: 8 }, 4],
+  ]) {
+    const f = screenFixture(30, profile);
+    let active = 0,
+      peak = 0;
+    f.c.evaluate = async (route, amount) => {
+      active++;
+      peak = Math.max(peak, active);
+      await tick();
+      active--;
+      if (route.id !== "10") throw new Error("Not profitable after premium");
+      return {
+        quote: { route, borrowAmount: amount },
+        economics: { profitable: true, expectedNetProfit: bn(10) },
+      };
     };
-  };
-  const result = await f.run();
-  assert.equal(result[0].route.id, "10");
-  assert.equal(f.c.scanStats.screened, 12);
-  assert.equal(peak, 2);
-  assert.equal(f.c.scanStats.screeningBatches, 3);
+    const result = await f.run();
+    assert.equal(result[0].route.id, "10");
+    assert.equal(f.c.scanStats.screened, 12);
+    assert.equal(peak, expectedPeak);
+    assert.equal(f.c.scanStats.screeningBatches, 3);
+  }
 });
 test("candidate cap bounds failed screening and batches never exceed it", async () => {
   const f = screenFixture(100, { maxScreenedCandidates: 7 });
