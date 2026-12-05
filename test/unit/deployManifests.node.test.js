@@ -93,3 +93,19 @@ test("the contract deploy gets every address deploy-production.js requires, matc
     "OPERATOR_ADDRESS is in the profile fingerprint"
   );
 });
+
+test("every workflow pins third-party actions to a commit and defaults to a read-only token", () => {
+  const dir = path.join(ROOT, ".github/workflows");
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".yml"))) {
+    const [wf] = load(`.github/workflows/${file}`);
+    assert.deepEqual(wf.permissions, { contents: "read" }, file);
+    for (const [name, job] of Object.entries(wf.jobs))
+      for (const step of job.steps || [])
+        if (step.uses && !step.uses.startsWith("./"))
+          assert.match(
+            step.uses,
+            /^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/,
+            `${file} ${name}: ${step.uses}`
+          );
+  }
+});
