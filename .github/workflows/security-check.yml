@@ -7,6 +7,10 @@ on:
   pull_request:
     branches: [main, master]
 
+# Least privilege: jobs that need more ask for it themselves.
+permissions:
+  contents: read
+
 jobs:
   gates:
     uses: ./.github/workflows/security-gates.yml

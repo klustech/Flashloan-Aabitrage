@@ -10,6 +10,10 @@ on:
     branches: [main, dev]
   workflow_dispatch:
 
+# Least privilege: jobs that need more ask for it themselves.
+permissions:
+  contents: read
+
 env:
   NODE_VERSION: "22"
   PYTHON_VERSION: "3.10"

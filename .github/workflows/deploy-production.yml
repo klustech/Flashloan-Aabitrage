@@ -18,6 +18,10 @@ on:
         description: "Run ID of a 'Backrun validation' full run on this commit (required for a contract deploy)"
         required: false
 
+# Least privilege: jobs that need more ask for it themselves.
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
@@ -169,6 +173,9 @@ jobs:
     needs: build-and-push
     if: github.event.inputs.skip_contract_deploy != 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # download the validation report from its own run
     environment: production
 
     steps:

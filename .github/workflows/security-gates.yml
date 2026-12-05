@@ -9,6 +9,10 @@ name: Security gates
 on:
   workflow_call:
 
+# Least privilege: jobs that need more ask for it themselves.
+permissions:
+  contents: read
+
 jobs:
   slither:
     name: Slither (fail on High)
@@ -16,9 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: '22', cache: npm}
+        with: { node-version: "22", cache: npm }
       - uses: actions/setup-python@v5
-        with: {python-version: '3.11'}
+        with: { python-version: "3.11" }
       - run: npm ci --ignore-scripts --legacy-peer-deps
       - run: npx hardhat compile --force
       - run: pip install slither-analyzer==0.11.6
@@ -33,5 +37,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: '22'}
+        with: { node-version: "22" }
       - run: node scripts/audit-gate.js

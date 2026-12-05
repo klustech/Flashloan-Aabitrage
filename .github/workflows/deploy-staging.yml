@@ -17,6 +17,10 @@ on:
           - staging
           - testnet
 
+# Least privilege: jobs that need more ask for it themselves.
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}

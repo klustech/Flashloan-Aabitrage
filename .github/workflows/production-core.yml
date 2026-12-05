@@ -5,6 +5,10 @@ on:
   pull_request:
     branches: [main]
   workflow_call:
+# Least privilege: jobs that need more ask for it themselves.
+permissions:
+  contents: read
+
 jobs:
   deterministic:
     runs-on: ubuntu-latest
