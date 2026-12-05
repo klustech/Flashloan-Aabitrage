@@ -17,20 +17,17 @@ let originalDescriptor;
 
 test("curve utils quoting", { concurrency: false }, async (t) => {
   t.beforeEach(() => {
-    originalDescriptor = Object.getOwnPropertyDescriptor(
-      ethersLib,
-      "Contract"
-    );
+    originalDescriptor = Object.getOwnPropertyDescriptor(ethersLib, "Contract");
     delete require.cache[curveUtilsPath];
   });
 
-    t.afterEach(() => {
-      if (originalDescriptor) {
-        Object.defineProperty(ethersLib, "Contract", originalDescriptor);
-      }
-      delete require.cache[curveUtilsPath];
-      originalDescriptor = undefined;
-    });
+  t.afterEach(() => {
+    if (originalDescriptor) {
+      Object.defineProperty(ethersLib, "Contract", originalDescriptor);
+    }
+    delete require.cache[curveUtilsPath];
+    originalDescriptor = undefined;
+  });
 
   await t.test("returns BigNumber quotes using get_dy", async () => {
     const expectedQuote = ethersLib.BigNumber.from("2000");
@@ -58,20 +55,16 @@ test("curve utils quoting", { concurrency: false }, async (t) => {
     const mockProvider = { call: async () => "0x" };
     const amountIn = ethersLib.BigNumber.from("1000");
 
-    const result = await getCurveQuote(
-      mockProvider,
-      "0xPool",
-      1,
-      2,
-      amountIn
-    );
+    const result = await getCurveQuote(mockProvider, "0xPool", 1, 2, amountIn);
 
     assert.equal(result.eq(expectedQuote), true);
     assert.equal(captured.address, "0xPool");
     assert.equal(captured.provider, mockProvider);
     assert.ok(Array.isArray(CURVE_POOL_ABI));
     assert.ok(
-      CURVE_POOL_ABI.some((entry) => entry.includes("get_dy(") && entry.includes("returns"))
+      CURVE_POOL_ABI.some(
+        (entry) => entry.includes("get_dy(") && entry.includes("returns")
+      )
     );
     assert.deepEqual(captured.indices, { i: 1, j: 2 });
     assert.equal(captured.amount, amountIn);

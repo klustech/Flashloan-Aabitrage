@@ -8,10 +8,16 @@ const path = require("path");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const priceIngestionPath = path.resolve(__dirname, "../../server/scripts/priceIngestion.js");
+const priceIngestionPath = path.resolve(
+  __dirname,
+  "../../server/scripts/priceIngestion.js"
+);
 
 // Mock ethers module components
-const ethersModule = require(path.resolve(__dirname, "../../server/node_modules/ethers"));
+const ethersModule = require(path.resolve(
+  __dirname,
+  "../../server/node_modules/ethers"
+));
 const { ethers: ethersLib } = ethersModule;
 
 let originalContract;
@@ -68,7 +74,11 @@ test("priceIngestion reserveCache", { concurrency: false }, async (t) => {
     reserveCache.set(poolAddress, mockReserves);
 
     const retrieved = reserveCache.get(poolAddress);
-    assert.deepEqual(retrieved, mockReserves, "Should retrieve stored reserves");
+    assert.deepEqual(
+      retrieved,
+      mockReserves,
+      "Should retrieve stored reserves"
+    );
   });
 
   await t.test("returns undefined for non-existent pool", () => {
@@ -109,7 +119,11 @@ test("priceIngestion v3PriceCache", { concurrency: false }, async (t) => {
 
     const retrieved = v3PriceCache.get(poolAddress);
     assert.deepEqual(retrieved, mockV3Data, "Should retrieve stored V3 data");
-    assert.equal(retrieved.sqrtPriceX96, mockV3Data.sqrtPriceX96, "sqrtPriceX96 should match");
+    assert.equal(
+      retrieved.sqrtPriceX96,
+      mockV3Data.sqrtPriceX96,
+      "sqrtPriceX96 should match"
+    );
   });
 });
 
@@ -141,7 +155,11 @@ test("priceIngestion balancerCache", { concurrency: false }, async (t) => {
     balancerCache.set(poolId, mockBalancerData);
 
     const retrieved = balancerCache.get(poolId);
-    assert.deepEqual(retrieved, mockBalancerData, "Should retrieve stored Balancer data");
+    assert.deepEqual(
+      retrieved,
+      mockBalancerData,
+      "Should retrieve stored Balancer data"
+    );
   });
 });
 
@@ -172,7 +190,11 @@ test("priceIngestion curveCache", { concurrency: false }, async (t) => {
     curveCache.set(poolAddress, mockCurveData);
 
     const retrieved = curveCache.get(poolAddress);
-    assert.deepEqual(retrieved, mockCurveData, "Should retrieve stored Curve data");
+    assert.deepEqual(
+      retrieved,
+      mockCurveData,
+      "Should retrieve stored Curve data"
+    );
   });
 });
 
@@ -206,7 +228,11 @@ test("priceIngestion getters", { concurrency: false }, async (t) => {
     const { getV3Price } = require(priceIngestionPath);
 
     const result = getV3Price("0xNonExistent");
-    assert.equal(result, null, "getV3Price should return null for missing pool");
+    assert.equal(
+      result,
+      null,
+      "getV3Price should return null for missing pool"
+    );
   });
 
   await t.test("getBalancerPoolData returns cached data", () => {
@@ -222,14 +248,22 @@ test("priceIngestion getters", { concurrency: false }, async (t) => {
     balancerCache.set(poolId, mockData);
 
     const result = getBalancerPoolData(poolId);
-    assert.deepEqual(result, mockData, "getBalancerPoolData should return cached data");
+    assert.deepEqual(
+      result,
+      mockData,
+      "getBalancerPoolData should return cached data"
+    );
   });
 
   await t.test("getBalancerPoolData returns null for missing pool", () => {
     const { getBalancerPoolData } = require(priceIngestionPath);
 
     const result = getBalancerPoolData("0xNonExistent");
-    assert.equal(result, null, "getBalancerPoolData should return null for missing pool");
+    assert.equal(
+      result,
+      null,
+      "getBalancerPoolData should return null for missing pool"
+    );
   });
 
   await t.test("getCurvePoolData returns cached data", () => {
@@ -244,7 +278,11 @@ test("priceIngestion getters", { concurrency: false }, async (t) => {
     curveCache.set(poolAddress, mockData);
 
     const result = getCurvePoolData(poolAddress);
-    assert.deepEqual(result, mockData, "getCurvePoolData should return cached data");
+    assert.deepEqual(
+      result,
+      mockData,
+      "getCurvePoolData should return cached data"
+    );
   });
 });
 
@@ -292,7 +330,10 @@ test("priceIngestion ABI exports", { concurrency: false }, async (t) => {
   await t.test("exports BALANCER_VAULT_ABI", () => {
     const { BALANCER_VAULT_ABI } = require(priceIngestionPath);
 
-    assert.ok(Array.isArray(BALANCER_VAULT_ABI), "BALANCER_VAULT_ABI should be an array");
+    assert.ok(
+      Array.isArray(BALANCER_VAULT_ABI),
+      "BALANCER_VAULT_ABI should be an array"
+    );
     assert.ok(
       BALANCER_VAULT_ABI.some((entry) => entry.includes("Swap")),
       "BALANCER_VAULT_ABI should include Swap event"
@@ -306,7 +347,10 @@ test("priceIngestion ABI exports", { concurrency: false }, async (t) => {
   await t.test("exports CURVE_POOL_ABI", () => {
     const { CURVE_POOL_ABI } = require(priceIngestionPath);
 
-    assert.ok(Array.isArray(CURVE_POOL_ABI), "CURVE_POOL_ABI should be an array");
+    assert.ok(
+      Array.isArray(CURVE_POOL_ABI),
+      "CURVE_POOL_ABI should be an array"
+    );
     assert.ok(
       CURVE_POOL_ABI.some((entry) => entry.includes("TokenExchange")),
       "CURVE_POOL_ABI should include TokenExchange event"
@@ -318,90 +362,133 @@ test("priceIngestion ABI exports", { concurrency: false }, async (t) => {
   });
 });
 
-test("priceIngestion clearAllSubscriptions", { concurrency: false }, async (t) => {
-  t.beforeEach(() => {
-    setupMocks();
-  });
+test(
+  "priceIngestion clearAllSubscriptions",
+  { concurrency: false },
+  async (t) => {
+    t.beforeEach(() => {
+      setupMocks();
+    });
 
-  t.afterEach(() => {
-    cleanupMocks();
-  });
+    t.afterEach(() => {
+      cleanupMocks();
+    });
 
-  await t.test("clearAllSubscriptions clears all caches", () => {
-    const {
-      reserveCache,
-      v3PriceCache,
-      balancerCache,
-      curveCache,
-      clearAllSubscriptions,
-    } = require(priceIngestionPath);
+    await t.test("clearAllSubscriptions clears all caches", () => {
+      const {
+        reserveCache,
+        v3PriceCache,
+        balancerCache,
+        curveCache,
+        clearAllSubscriptions,
+      } = require(priceIngestionPath);
 
-    // Populate caches
-    reserveCache.set("0xPool1", { reserve0: "100", reserve1: "200" });
-    v3PriceCache.set("0xPool2", { sqrtPriceX96: "100" });
-    balancerCache.set("0xPool3", { tokens: [], balances: [] });
-    curveCache.set("0xPool4", { balances: [] });
+      // Populate caches
+      reserveCache.set("0xPool1", { reserve0: "100", reserve1: "200" });
+      v3PriceCache.set("0xPool2", { sqrtPriceX96: "100" });
+      balancerCache.set("0xPool3", { tokens: [], balances: [] });
+      curveCache.set("0xPool4", { balances: [] });
 
-    // Clear all
-    clearAllSubscriptions();
+      // Clear all
+      clearAllSubscriptions();
 
-    // Verify cleared
-    assert.equal(reserveCache.size, 0, "reserveCache should be empty");
-    assert.equal(v3PriceCache.size, 0, "v3PriceCache should be empty");
-    assert.equal(balancerCache.size, 0, "balancerCache should be empty");
-    assert.equal(curveCache.size, 0, "curveCache should be empty");
-  });
-});
+      // Verify cleared
+      assert.equal(reserveCache.size, 0, "reserveCache should be empty");
+      assert.equal(v3PriceCache.size, 0, "v3PriceCache should be empty");
+      assert.equal(balancerCache.size, 0, "balancerCache should be empty");
+      assert.equal(curveCache.size, 0, "curveCache should be empty");
+    });
+  }
+);
 
-test("priceIngestion getSubscriptionStats", { concurrency: false }, async (t) => {
-  t.beforeEach(() => {
-    setupMocks();
-  });
+test(
+  "priceIngestion getSubscriptionStats",
+  { concurrency: false },
+  async (t) => {
+    t.beforeEach(() => {
+      setupMocks();
+    });
 
-  t.afterEach(() => {
-    cleanupMocks();
-  });
+    t.afterEach(() => {
+      cleanupMocks();
+    });
 
-  await t.test("getSubscriptionStats returns expected structure", () => {
-    const { getSubscriptionStats } = require(priceIngestionPath);
+    await t.test("getSubscriptionStats returns expected structure", () => {
+      const { getSubscriptionStats } = require(priceIngestionPath);
 
-    const stats = getSubscriptionStats();
+      const stats = getSubscriptionStats();
 
-    assert.ok(stats.v2, "Stats should have v2 property");
-    assert.ok(typeof stats.v2.subscriptions === "number", "v2.subscriptions should be a number");
-    assert.ok(typeof stats.v2.cached === "number", "v2.cached should be a number");
+      assert.ok(stats.v2, "Stats should have v2 property");
+      assert.ok(
+        typeof stats.v2.subscriptions === "number",
+        "v2.subscriptions should be a number"
+      );
+      assert.ok(
+        typeof stats.v2.cached === "number",
+        "v2.cached should be a number"
+      );
 
-    assert.ok(stats.v3, "Stats should have v3 property");
-    assert.ok(typeof stats.v3.subscriptions === "number", "v3.subscriptions should be a number");
-    assert.ok(typeof stats.v3.cached === "number", "v3.cached should be a number");
+      assert.ok(stats.v3, "Stats should have v3 property");
+      assert.ok(
+        typeof stats.v3.subscriptions === "number",
+        "v3.subscriptions should be a number"
+      );
+      assert.ok(
+        typeof stats.v3.cached === "number",
+        "v3.cached should be a number"
+      );
 
-    assert.ok(stats.balancer, "Stats should have balancer property");
-    assert.ok(typeof stats.balancer.subscriptions === "number", "balancer.subscriptions should be a number");
-    assert.ok(typeof stats.balancer.cached === "number", "balancer.cached should be a number");
+      assert.ok(stats.balancer, "Stats should have balancer property");
+      assert.ok(
+        typeof stats.balancer.subscriptions === "number",
+        "balancer.subscriptions should be a number"
+      );
+      assert.ok(
+        typeof stats.balancer.cached === "number",
+        "balancer.cached should be a number"
+      );
 
-    assert.ok(stats.curve, "Stats should have curve property");
-    assert.ok(typeof stats.curve.subscriptions === "number", "curve.subscriptions should be a number");
-    assert.ok(typeof stats.curve.cached === "number", "curve.cached should be a number");
-  });
+      assert.ok(stats.curve, "Stats should have curve property");
+      assert.ok(
+        typeof stats.curve.subscriptions === "number",
+        "curve.subscriptions should be a number"
+      );
+      assert.ok(
+        typeof stats.curve.cached === "number",
+        "curve.cached should be a number"
+      );
+    });
 
-  await t.test("stats reflect cache population", () => {
-    const {
-      reserveCache,
-      v3PriceCache,
-      getSubscriptionStats,
-    } = require(priceIngestionPath);
+    await t.test("stats reflect cache population", () => {
+      const {
+        reserveCache,
+        v3PriceCache,
+        getSubscriptionStats,
+      } = require(priceIngestionPath);
 
-    // Add some entries
-    reserveCache.set("0xPool1", { reserve0: "100", reserve1: "200", timestamp: Date.now() });
-    reserveCache.set("0xPool2", { reserve0: "300", reserve1: "400", timestamp: Date.now() });
-    v3PriceCache.set("0xV3Pool", { sqrtPriceX96: "100", timestamp: Date.now() });
+      // Add some entries
+      reserveCache.set("0xPool1", {
+        reserve0: "100",
+        reserve1: "200",
+        timestamp: Date.now(),
+      });
+      reserveCache.set("0xPool2", {
+        reserve0: "300",
+        reserve1: "400",
+        timestamp: Date.now(),
+      });
+      v3PriceCache.set("0xV3Pool", {
+        sqrtPriceX96: "100",
+        timestamp: Date.now(),
+      });
 
-    const stats = getSubscriptionStats();
+      const stats = getSubscriptionStats();
 
-    assert.equal(stats.v2.cached, 2, "Should report 2 cached V2 pools");
-    assert.equal(stats.v3.cached, 1, "Should report 1 cached V3 pool");
-  });
-});
+      assert.equal(stats.v2.cached, 2, "Should report 2 cached V2 pools");
+      assert.equal(stats.v3.cached, 1, "Should report 1 cached V3 pool");
+    });
+  }
+);
 
 test("priceIngestion timestamp handling", { concurrency: false }, async (t) => {
   t.beforeEach(() => {
@@ -424,7 +511,10 @@ test("priceIngestion timestamp handling", { concurrency: false }, async (t) => {
 
     const entry = reserveCache.get("0xPool");
     assert.ok(entry.timestamp, "Entry should have timestamp");
-    assert.ok(entry.timestamp <= Date.now(), "Timestamp should be in the past or present");
+    assert.ok(
+      entry.timestamp <= Date.now(),
+      "Timestamp should be in the past or present"
+    );
     assert.ok(entry.timestamp >= now - 1000, "Timestamp should be recent");
   });
 
@@ -449,8 +539,10 @@ test("priceIngestion timestamp handling", { concurrency: false }, async (t) => {
     const staleEntry = reserveCache.get("0xStalePool");
     const staleThreshold = 10000; // 10 seconds
 
-    const isFreshEntryStale = Date.now() - freshEntry.timestamp > staleThreshold;
-    const isStaleEntryStale = Date.now() - staleEntry.timestamp > staleThreshold;
+    const isFreshEntryStale =
+      Date.now() - freshEntry.timestamp > staleThreshold;
+    const isStaleEntryStale =
+      Date.now() - staleEntry.timestamp > staleThreshold;
 
     assert.equal(isFreshEntryStale, false, "Fresh entry should not be stale");
     assert.equal(isStaleEntryStale, true, "Old entry should be stale");
