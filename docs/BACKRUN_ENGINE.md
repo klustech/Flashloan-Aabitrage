@@ -134,6 +134,13 @@ cat server/config/backrun-paper.env.example >> .env.backrun-paper
 chmod 600 .env.backrun-paper
 ```
 
+The backrun template takes order flow from MEV-Share
+(`BACKRUN_ORDERFLOW_SOURCE=mev_share`). MEV-Share carries transactions that
+never reach the public mempool and needs no RPC that streams pending
+transactions; switch to `public_pending` only with a `MAINNET_WEBSOCKET` that
+does. PAPER never sends a bundle, so `RELAY_AUTH_PRIVATE_KEY` is needed only for
+LIVE.
+
 Edit the HTTP/WS RPC, PostgreSQL, API credential and verified executor identities.
 The deployment used for backrunning must expose executorVersion 4 (see
 [EXECUTOR_GOVERNANCE.md](security/EXECUTOR_GOVERNANCE.md)); proofs and evidence from older

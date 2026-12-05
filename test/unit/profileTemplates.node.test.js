@@ -1,0 +1,43 @@
+// The shipped env templates are what operators copy. Each must resolve to a
+// valid production profile, so a template edit cannot leave the documented
+// PAPER setup refusing to start.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const dotenv = require("dotenv");
+const { productionProfile } = require("../../server/config/productionProfile");
+
+const root = path.join(__dirname, "../..");
+const load = (...files) =>
+  dotenv.parse(
+    files.map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n")
+  );
+
+test("arbitrage templates scan DAI, WETH and USDC with per-token limits", () => {
+  for (const file of [
+    "server/config/mainnet-paper.env.example",
+    "server/config/production.env.example",
+    ".env.example",
+  ]) {
+    const profile = productionProfile(load(file));
+    assert.deepEqual(profile.borrowSymbols, ["DAI", "WETH", "USDC"], file);
+    assert.equal(profile.borrowLimits.WETH.maxAmount, "15", file);
+    assert.equal(profile.backrun.enabled, false, file);
+  }
+});
+
+test("the backrun PAPER template enables backruns on MEV-Share order flow", () => {
+  const env = load(
+    "server/config/mainnet-paper.env.example",
+    "server/config/backrun-paper.env.example"
+  );
+  const profile = productionProfile(env);
+  assert.equal(profile.paperOnly, true);
+  assert.equal(profile.backrun.enabled, true);
+  assert.equal(profile.backrun.orderflowSource, "mev_share");
+  assert.equal(profile.backrun.fundingMode, "adaptive");
+  assert.equal(new URL(profile.backrun.mevShareStreamUrl).protocol, "https:");
+  assert.deepEqual(profile.borrowSymbols, ["DAI", "WETH", "USDC"]);
+  assert.equal(env.PRIVATE_KEY, "");
+});

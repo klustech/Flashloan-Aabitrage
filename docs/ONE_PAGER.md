@@ -16,7 +16,7 @@ An automated Aave V2 flash-loan executor that:
 ## 3. Key Metrics
 
 - **Latency:** measured per stage (T0–T9) by the latency gate; see [LATENCY_TESTING.md](validation/LATENCY_TESTING.md). No fixed figure is claimed.
-- **Profit Threshold:** configurable minimum in the borrow token (`MIN_PROFIT_TOKEN`; `BACKRUN_MIN_PROFIT_<SYMBOL>` per settlement token for backruns), enforced on-chain as profit-or-revert
+- **Profit Threshold:** configurable minimum per borrow token (`BORROW_MIN_PROFIT_<SYMBOL>` for arbitrage over DAI, WETH and USDC; `BACKRUN_MIN_PROFIT_<SYMBOL>` per settlement token for backruns), enforced on-chain as profit-or-revert
 - **Downside:** a losing trade reverts, so the route itself cannot lose principal. Remaining risks: hot-key compromise, approvals to approved routers, gas spent on reverted or included-but-unprofitable submissions, and capital held for capital-funded trades. LIVE trading stops at a daily realized-loss limit (`MAX_DAILY_LOSS_ETH`) and pauses after a run of losing settlements (`MAX_CONSECUTIVE_LOSSES`).
 - **Tests:** node:test core suite (`npm run test:core`), Hardhat contract and API tests (`npm test`), Foundry property tests of the executor (`forge test`), and mainnet-fork proofs when an RPC is configured
 - **On-chain Live Demo:** not yet deployed
