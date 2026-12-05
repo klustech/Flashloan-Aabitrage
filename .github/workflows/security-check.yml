@@ -12,13 +12,13 @@ jobs:
     uses: ./.github/workflows/security-gates.yml
 
   solhint:
-    # Style lint only (no repository config yet); security findings are gated above.
-    name: Solhint (advisory lint)
+    # Configured in .solhint.json (recommended rules, minus ABI-bound naming
+    # and gas style). Blocks on errors; warnings are reported.
+    name: Solhint
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: '22', cache: npm}
+        with: { node-version: "22", cache: npm }
       - run: npm ci --ignore-scripts --legacy-peer-deps
-      - run: npx --yes solhint "contracts/**/*.sol"
+      - run: npm run lint:sol
