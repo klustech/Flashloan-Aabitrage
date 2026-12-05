@@ -29,20 +29,87 @@ function readJournal(text, stats = {}) {
   }
   return lines.filter(Boolean).map((line) => JSON.parse(line));
 }
+// Every rejected screening candidate becomes a DROPPED row, so a multi-day
+// PAPER run writes millions of them. Only rows that can still matter stay in
+// memory: anything signed (txHash/nonce) or still in flight is always kept.
+// Old unsigned DROPPED rows and old PAPER simulations are evicted beyond
+// maxRetained, and their share of summary() is kept in running aggregates.
+// The journal file itself is unchanged and remains the full record.
+const EVICT_AFTER_MS = 3600000;
+function evictable(r, now) {
+  if (
+    r.txHash ||
+    r.nonce !== undefined ||
+    !(r.updatedAt < now - EVICT_AFTER_MS)
+  )
+    return false;
+  return (
+    r.status === "DROPPED" || (r.mode === "PAPER" && r.status === "SIMULATED")
+  );
+}
 class TradeLedger {
   constructor({
     file = path.resolve(
       process.env.EXECUTION_LEDGER_PATH || "runtime/executions.jsonl"
     ),
     persist,
+    maxRetained = Number(process.env.EXECUTION_LEDGER_MAX_RETAINED) || 20000,
   } = {}) {
     this.file = file;
     this.persist = persist;
     this.records = new Map();
+    this.maxRetained = maxRetained;
     this.tornWrites = 0;
+    this.archived = { total: 0, reasons: {}, groups: {} };
     if (file && fs.existsSync(file))
       for (const row of readJournal(fs.readFileSync(file, "utf8"), this))
         this.records.set(row.id, row);
+    this.evict();
+  }
+  // Drop the oldest evictable rows (Map order is first-write order) down to
+  // 90% of the cap, so eviction runs rarely rather than on every write.
+  evict(now = Date.now()) {
+    if (this.records.size <= this.maxRetained) return 0;
+    const target = Math.floor(this.maxRetained * 0.9);
+    let evicted = 0;
+    for (const [id, r] of this.records) {
+      if (this.records.size <= target) break;
+      if (!evictable(r, now)) continue;
+      this.archive(r);
+      this.records.delete(id);
+      evicted++;
+    }
+    return evicted;
+  }
+  // Fold in rows from the database at startup, keeping the newer copy of each.
+  // A missing row that is already evictable is skipped rather than inserted:
+  // it may be one the journal load just archived, and inserting it would
+  // count it twice in summary() when it is evicted again.
+  merge(rows, now = Date.now()) {
+    for (const row of rows) {
+      const local = this.records.get(row.id);
+      if (local ? local.updatedAt < row.updatedAt : !evictable(row, now))
+        this.records.set(row.id, row);
+    }
+    this.evict(now);
+  }
+  archive(r) {
+    const a = this.archived;
+    a.total++;
+    if (r.reason) a.reasons[r.reason] = (a.reasons[r.reason] || 0) + 1;
+    if (
+      r.mode === "PAPER" &&
+      r.status === "SIMULATED" &&
+      r.borrowToken &&
+      r.economics?.expectedNetProfit !== undefined
+    ) {
+      const g =
+        a.groups[r.borrowToken] ||
+        (a.groups[r.borrowToken] = { token: r.token, expectedPaperNet: bn(0) });
+      g.expectedPaperNet = g.expectedPaperNet.add(
+        r.economics.expectedNetProfit
+      );
+    }
   }
   async write(record) {
     const previous = this.records.get(record.id);
@@ -68,6 +135,7 @@ class TradeLedger {
       }
     }
     this.records.set(row.id, row);
+    if (this.records.size > this.maxRetained) this.evict();
     return row;
   }
   recent(limit = 100) {
@@ -85,28 +153,40 @@ class TradeLedger {
         expired.push(await this.write({ ...r, status: "DROPPED", reason }));
     return expired;
   }
+  // Called several times per block: filter before sorting, never sort the
+  // whole ledger.
   pending() {
-    return this.recent(Number.MAX_SAFE_INTEGER).filter(
-      (r) => r.mode === "LIVE" && r.status === "SUBMITTED"
-    );
+    return [...this.records.values()]
+      .filter((r) => r.mode === "LIVE" && r.status === "SUBMITTED")
+      .sort((a, b) => b.updatedAt - a.updatedAt);
   }
   dailyLossNative(now = Date.now()) {
-    return this.recent(Number.MAX_SAFE_INTEGER)
-      .filter(
-        (r) =>
-          r.mode === "LIVE" &&
-          r.updatedAt > now - 86400000 &&
-          r.realizedNetNative
-      )
-      .reduce((sum, r) => {
+    let sum = bn(0);
+    for (const r of this.records.values())
+      if (
+        r.mode === "LIVE" &&
+        r.updatedAt > now - 86400000 &&
+        r.realizedNetNative
+      ) {
         const p = bn(r.realizedNetNative);
-        return p.lt(0) ? sum.sub(p) : sum;
-      }, bn(0));
+        if (p.lt(0)) sum = sum.sub(p);
+      }
+    return sum;
   }
   summary() {
     const groups = {};
     const errors = {};
-    const reasons = {};
+    const reasons = { ...this.archived.reasons };
+    for (const [key, g] of Object.entries(this.archived.groups))
+      groups[key] = {
+        token: g.token,
+        borrowToken: key,
+        expectedPaperNet: g.expectedPaperNet,
+        realizedNet: bn(0),
+        realizedGasNative: bn(0),
+        included: 0,
+        reverted: 0,
+      };
     for (const r of this.records.values()) {
       if (r.reason) reasons[r.reason] = (reasons[r.reason] || 0) + 1;
       if (!r.borrowToken) continue;
@@ -156,7 +236,7 @@ class TradeLedger {
       tokens: groups,
       accuracy,
       rejectionReasons: reasons,
-      total: this.records.size,
+      total: this.records.size + this.archived.total,
       pending: this.pending().length,
     });
   }

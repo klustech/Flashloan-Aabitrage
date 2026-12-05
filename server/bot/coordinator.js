@@ -137,12 +137,7 @@ class Coordinator {
     if (!this.operatorAddress)
       throw new Error("OPERATOR_ADDRESS (executor role holder) required");
     const db = require("../dbClient");
-    if (db.isDbEnabled())
-      for (const record of await db.getExecutions(10000)) {
-        const local = this.ledger.records.get(record.id);
-        if (!local || local.updatedAt < record.updatedAt)
-          this.ledger.records.set(record.id, record);
-      }
+    if (db.isDbEnabled()) this.ledger.merge(await db.getExecutions(10000));
     await this.ledger.expireUnsubmitted();
     this.initialized = true;
   }
