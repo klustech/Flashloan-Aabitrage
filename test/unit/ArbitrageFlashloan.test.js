@@ -23,7 +23,13 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
 
     // Constructor: (provider, profitRecipient, admin, executor).
     Factory = await ethers.getContractFactory("ArbitrageFlashloan");
-    arbitrage = await Factory.deploy(provider.address, executor.address, governance.address, executor.address, []);
+    arbitrage = await Factory.deploy(
+      provider.address,
+      executor.address,
+      governance.address,
+      executor.address,
+      []
+    );
     await arbitrage.deployed();
   });
 
@@ -49,43 +55,119 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
 
   it("rejects invalid constructor authority", async () => {
     const Z = ethers.constants.AddressZero;
-    await expect(Factory.deploy(Z, executor.address, governance.address, executor.address, [])).to.be.revertedWith("invalid provider");
-    await expect(Factory.deploy(provider.address, Z, governance.address, executor.address, [])).to.be.revertedWith("invalid recipient");
-    await expect(Factory.deploy(provider.address, executor.address, Z, executor.address, [])).to.be.revertedWith("invalid admin");
-    await expect(Factory.deploy(provider.address, executor.address, governance.address, Z, [])).to.be.revertedWith("invalid executor");
-    await expect(Factory.deploy(provider.address, executor.address, executor.address, executor.address, [])).to.be.revertedWith("invalid executor");
-    await expect(Factory.deploy(provider.address, executor.address, governance.address, executor.address, [Z])).to.be.revertedWith("zero router");
-    const seeded = await Factory.deploy(provider.address, executor.address, governance.address, executor.address, [other.address]);
+    await expect(
+      Factory.deploy(
+        Z,
+        executor.address,
+        governance.address,
+        executor.address,
+        []
+      )
+    ).to.be.revertedWith("invalid provider");
+    await expect(
+      Factory.deploy(
+        provider.address,
+        Z,
+        governance.address,
+        executor.address,
+        []
+      )
+    ).to.be.revertedWith("invalid recipient");
+    await expect(
+      Factory.deploy(
+        provider.address,
+        executor.address,
+        Z,
+        executor.address,
+        []
+      )
+    ).to.be.revertedWith("invalid admin");
+    await expect(
+      Factory.deploy(
+        provider.address,
+        executor.address,
+        governance.address,
+        Z,
+        []
+      )
+    ).to.be.revertedWith("invalid executor");
+    await expect(
+      Factory.deploy(
+        provider.address,
+        executor.address,
+        executor.address,
+        executor.address,
+        []
+      )
+    ).to.be.revertedWith("invalid executor");
+    await expect(
+      Factory.deploy(
+        provider.address,
+        executor.address,
+        governance.address,
+        executor.address,
+        [Z]
+      )
+    ).to.be.revertedWith("zero router");
+    const seeded = await Factory.deploy(
+      provider.address,
+      executor.address,
+      governance.address,
+      executor.address,
+      [other.address]
+    );
     expect(await seeded.approvedRouters(other.address)).to.equal(true);
   });
 
   it("gives the executor no governance powers", async () => {
     const hot = arbitrage.connect(executor);
-    await expect(hot.setExecutor(other.address, true)).to.be.revertedWith("unauthorized");
-    await expect(hot.setRouter(other.address, true)).to.be.revertedWith("unauthorized");
-    await expect(hot.transferAdmin(executor.address)).to.be.revertedWith("unauthorized");
-    await expect(hot.scheduleProfitRecipientChange(executor.address)).to.be.revertedWith("unauthorized");
-    await expect(hot.rescueToken(other.address, 1)).to.be.revertedWith("unauthorized");
+    await expect(hot.setExecutor(other.address, true)).to.be.revertedWith(
+      "unauthorized"
+    );
+    await expect(hot.setRouter(other.address, true)).to.be.revertedWith(
+      "unauthorized"
+    );
+    await expect(hot.transferAdmin(executor.address)).to.be.revertedWith(
+      "unauthorized"
+    );
+    await expect(
+      hot.scheduleProfitRecipientChange(executor.address)
+    ).to.be.revertedWith("unauthorized");
+    await expect(hot.rescueToken(other.address, 1)).to.be.revertedWith(
+      "unauthorized"
+    );
     await hot.pause();
     await expect(hot.unpause()).to.be.revertedWith("unauthorized");
     await arbitrage.connect(governance).unpause();
   });
 
   it("never lets the admin hold the executor role", async () => {
-    await expect(arbitrage.connect(governance).setExecutor(governance.address, true)).to.be.revertedWith("invalid executor");
-    await expect(arbitrage.connect(governance).transferAdmin(executor.address)).to.be.revertedWith("invalid admin");
+    await expect(
+      arbitrage.connect(governance).setExecutor(governance.address, true)
+    ).to.be.revertedWith("invalid executor");
+    await expect(
+      arbitrage.connect(governance).transferAdmin(executor.address)
+    ).to.be.revertedWith("invalid admin");
     await arbitrage.connect(governance).transferAdmin(newGovernance.address);
-    await expect(arbitrage.connect(governance).setExecutor(newGovernance.address, true)).to.be.revertedWith("invalid executor");
+    await expect(
+      arbitrage.connect(governance).setExecutor(newGovernance.address, true)
+    ).to.be.revertedWith("invalid executor");
   });
 
   it("transfers admin in two steps", async () => {
-    await expect(arbitrage.connect(other).transferAdmin(other.address)).to.be.revertedWith("unauthorized");
+    await expect(
+      arbitrage.connect(other).transferAdmin(other.address)
+    ).to.be.revertedWith("unauthorized");
     await arbitrage.connect(governance).transferAdmin(newGovernance.address);
     expect(await arbitrage.admin()).to.equal(governance.address);
-    await expect(arbitrage.connect(other).acceptAdmin()).to.be.revertedWith("unauthorized");
+    await expect(arbitrage.connect(other).acceptAdmin()).to.be.revertedWith(
+      "unauthorized"
+    );
     await arbitrage.connect(newGovernance).acceptAdmin();
     expect(await arbitrage.admin()).to.equal(newGovernance.address);
-    expect(await arbitrage.pendingAdmin()).to.equal(ethers.constants.AddressZero);
+    expect(await arbitrage.pendingAdmin()).to.equal(
+      ethers.constants.AddressZero
+    );
   });
 
   it("lets the admin rotate executors and manage routers", async () => {
@@ -95,6 +177,10 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
     expect(await arbitrage.executors(executor.address)).to.equal(false);
     await arbitrage.connect(governance).setRouter(other.address, true);
     expect(await arbitrage.approvedRouters(other.address)).to.equal(true);
-    await expect(arbitrage.connect(governance).setRouter(ethers.constants.AddressZero, true)).to.be.revertedWith("zero router");
+    await expect(
+      arbitrage
+        .connect(governance)
+        .setRouter(ethers.constants.AddressZero, true)
+    ).to.be.revertedWith("zero router");
   });
 });

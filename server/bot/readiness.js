@@ -33,9 +33,11 @@ async function startupChecks({
     )
       throw new Error("EXPECTED_CONTRACT_CODE_HASH missing/mismatched");
     // Readiness also checks v4-only roles; any other version is not operable.
-    const version=Number((await contract.executorVersion()).toString());
+    const version = Number((await contract.executorVersion()).toString());
     if (version !== EXECUTOR_VERSION)
-      throw new Error(`executor version ${EXECUTOR_VERSION} required (found ${version})`);
+      throw new Error(
+        `executor version ${EXECUTOR_VERSION} required (found ${version})`
+      );
   });
   if (requireSignerGas)
     await check("signer gas", async () => {

@@ -153,11 +153,19 @@ async function main() {
   const executors = TIMELOCK_EXECUTORS.split(",").map((addr) => addr.trim());
   const minDelayNs = ethers.BigNumber.from(TIMELOCK_MIN_DELAY_SEC);
   const operator = ethers.utils.getAddress(OPERATOR_ADDRESS);
-  if ([...proposers, ...executors, deployer.address].some((a) => ethers.utils.getAddress(a) === operator)) {
-    console.error("Error: OPERATOR_ADDRESS must not be the deployer or a timelock proposer/executor");
+  if (
+    [...proposers, ...executors, deployer.address].some(
+      (a) => ethers.utils.getAddress(a) === operator
+    )
+  ) {
+    console.error(
+      "Error: OPERATOR_ADDRESS must not be the deployer or a timelock proposer/executor"
+    );
     process.exit(1);
   }
-  const routers = APPROVED_ROUTERS.split(",").map((addr) => ethers.utils.getAddress(addr.trim()));
+  const routers = APPROVED_ROUTERS.split(",").map((addr) =>
+    ethers.utils.getAddress(addr.trim())
+  );
 
   // OZ TimelockController constructor: (uint256 minDelay, address[] proposers, address[] executors, address admin)
   // admin = AddressZero: the timelock administers itself, so the deployer keeps no role.
@@ -250,7 +258,9 @@ async function main() {
       console.log(
         `    To verify manually:\n` +
           `      npx hardhat verify --network ${network.name} ${arbitrage.address} ` +
-          `${AAVE_LENDING_POOL_ADDRESS_PROVIDER} ${profitRecipient} ${timelock.address} ${operator} '[${routers.join(",")}]'\n`
+          `${AAVE_LENDING_POOL_ADDRESS_PROVIDER} ${profitRecipient} ${
+            timelock.address
+          } ${operator} '[${routers.join(",")}]'\n`
       );
     }
   } else {
