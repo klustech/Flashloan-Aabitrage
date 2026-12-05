@@ -50,6 +50,7 @@
     "backrun:validate:size": "node scripts/backrun-size-sweep.js",
     "backrun:validate:gas": "node scripts/backrun-gas-stress.js",
     "backrun:validate:latency": "node scripts/backrun-latency-benchmark.js",
+    "scan:benchmark": "node scripts/scan-latency-benchmark.js",
     "backrun:validate:failure": "node scripts/backrun-failure-test.js",
     "backrun:validate:recovery": "node scripts/backrun-recovery-test.js",
     "backrun:projection": "node scripts/backrun-economic-projection.js",
