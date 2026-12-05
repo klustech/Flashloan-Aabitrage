@@ -263,4 +263,3 @@ jobs:
           kubectl rollout undo deployment/bot-logic-deploy -n flashloan-arb
           kubectl rollout undo deployment/ml-scorer-deploy -n flashloan-arb
           kubectl rollout undo deployment/frontend-deploy -n flashloan-arb
-

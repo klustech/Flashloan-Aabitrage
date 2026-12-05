@@ -15,7 +15,9 @@ const Auth0ProviderWithNavigate = ({ children }) => {
   const audience = process.env.REACT_APP_AUTH0_AUDIENCE;
 
   if (!(domain && clientId)) {
-    console.warn("Auth0 domain or client ID is missing. Authentication is disabled.");
+    console.warn(
+      "Auth0 domain or client ID is missing. Authentication is disabled."
+    );
     return children;
   }
 
