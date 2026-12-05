@@ -25,9 +25,13 @@ const Auth0ProviderWithNavigate = ({ children }) => {
     <Auth0Provider
       domain={domain}
       clientId={clientId}
-      authorizationParams={{ redirect_uri: window.location.origin }}
-      audience={audience}
-      scope="openid profile email"
+      // auth0-react v2 reads audience and scope only from authorizationParams;
+      // without the audience Auth0 issues an opaque token the proxy rejects.
+      authorizationParams={{
+        redirect_uri: window.location.origin,
+        audience,
+        scope: process.env.REACT_APP_AUTH0_SCOPE || "openid profile email",
+      }}
       onRedirectCallback={onRedirectCallback}
     >
       {children}

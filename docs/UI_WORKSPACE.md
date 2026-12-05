@@ -21,6 +21,17 @@ cd frontend
 REACT_APP_PRIVATE_DASHBOARD=true npm run build
 ```
 
+A private-dashboard build must be served with `DASHBOARD_AUTH=private`. The dashboard server now defaults to `DASHBOARD_AUTH=auth0` and refuses API, metrics and WebSocket requests (503) until Auth0 is configured, so an existing private deployment needs that variable set when it is restarted.
+
+## Access control
+
+`frontend/server.js` holds the backend `API_KEY`, so it is the point that decides who may use the API.
+
+- `DASHBOARD_AUTH=auth0` (default): every `/api/*`, `/metrics` and `/ws` request needs an Auth0 access token signed with RS256 by `https://$AUTH0_DOMAIN/` for `AUTH0_AUDIENCE`. Roles are read from the `AUTH0_ROLES_CLAIM` claim (default `https://flashloan-arb.com/roles`; add them with an Auth0 Action). `user` may read and use the emergency routes (`/api/trading/pause`, `/api/stop-bot`, `/api/tier1/pause-trading`). Every other state change, including PAPER, arm, GO LIVE, resume, circuit-breaker reset and settings, needs `admin`. Build the frontend with `REACT_APP_AUTH0_DOMAIN`, `REACT_APP_AUTH0_CLIENT_ID` and `REACT_APP_AUTH0_AUDIENCE` set to the same tenant and API.
+- `DASHBOARD_AUTH=private`: no user authentication. Use it only when the dashboard port is reachable from the operator's own machine, as with the loopback port in `docker-compose.production.yml` or an SSH tunnel.
+
+The browser sends the access token on the WebSocket as the subprotocol pair `bearer, <token>`; the proxy verifies it and forwards only `bearer` to the backend.
+
 Restart the existing dashboard server process to serve the updated build. Keep the existing API, fork node, mining process and runtime evidence running. This frontend update requires no contract redeployment, fork reset or API configuration change. Keep the API key in the server-side dashboard proxy configuration; do not put it in a React build variable. For an Auth0 deployment, retain its existing frontend environment settings instead of enabling private-dashboard mode.
 
 ## Validation

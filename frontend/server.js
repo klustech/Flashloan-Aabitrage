@@ -3,6 +3,11 @@ const http = require("http");
 const https = require("https");
 const fs = require("fs");
 const path = require("path");
+const {
+  createAuthorizer,
+  bearerFromHeader,
+  bearerFromWebSocket,
+} = require("./dashboardAuth");
 const ROOT = path.join(__dirname, "build");
 const api = new URL(process.env.BACKEND_API_URL || "http://127.0.0.1:3001");
 const transport = api.protocol === "https:" ? https : http;
@@ -16,7 +21,19 @@ function allowed(req) {
     !req.headers.origin || new URL(req.headers.origin).host === req.headers.host
   );
 }
-function createServer() {
+function deny(res, { status, error }) {
+  res.writeHead(status, {
+    "content-type": "application/json",
+    "cache-control": "no-store",
+    ...(status === 401 ? { "www-authenticate": "Bearer" } : {}),
+  });
+  res.end(JSON.stringify({ error }));
+}
+function createServer({ auth = createAuthorizer(process.env) } = {}) {
+  if (auth.mode === "private")
+    console.warn(
+      "DASHBOARD_AUTH=private: no user authentication. Expose this dashboard only on loopback or through an SSH tunnel."
+    );
   const server = http.createServer((req, res) => {
     try {
       if (!allowed(req)) {
@@ -35,29 +52,46 @@ function createServer() {
           res.writeHead(403);
           return res.end("Request header required");
         }
-        const upstream = transport.request(
-          new URL(req.url, api),
-          {
+        const pathname = new URL(req.url, "http://localhost").pathname;
+        // The request body stays buffered in the paused stream until it is piped.
+        auth
+          .authorize({
             method: req.method,
-            headers: {
-              "x-api-key": process.env.API_KEY,
-              "content-type": req.headers["content-type"] || "application/json",
-            },
-          },
-          (response) => {
-            res.writeHead(response.statusCode, {
-              "content-type":
-                response.headers["content-type"] || "application/json",
-              "cache-control": "no-store",
+            pathname,
+            token: bearerFromHeader(req.headers.authorization),
+          })
+          .then((result) => {
+            if (!result.ok) return deny(res, result);
+            const upstream = transport.request(
+              new URL(req.url, api),
+              {
+                method: req.method,
+                headers: {
+                  "x-api-key": process.env.API_KEY,
+                  "content-type":
+                    req.headers["content-type"] || "application/json",
+                },
+              },
+              (response) => {
+                res.writeHead(response.statusCode, {
+                  "content-type":
+                    response.headers["content-type"] || "application/json",
+                  "cache-control": "no-store",
+                });
+                response.pipe(res);
+              }
+            );
+            upstream.on("error", () => {
+              if (!res.headersSent) res.writeHead(502);
+              res.end("Backend unavailable");
             });
-            response.pipe(res);
-          }
-        );
-        upstream.on("error", () => {
-          if (!res.headersSent) res.writeHead(502);
-          res.end("Backend unavailable");
-        });
-        req.pipe(upstream);
+            req.pipe(upstream);
+          })
+          .catch(() => {
+            if (!res.headersSent)
+              deny(res, { status: 500, error: "Authorization failed" });
+            else res.end();
+          });
         return;
       }
       if (req.method !== "GET") {
@@ -102,30 +136,50 @@ function createServer() {
         socket.destroy();
         return;
       }
-      const upstream = transport.request(new URL("/ws", api), {
-        headers: {
-          ...req.headers,
-          host: api.host,
-          "x-api-key": process.env.API_KEY,
-        },
-      });
-      upstream.on("upgrade", (response, remote, remoteHead) => {
-        socket.write(
-          `HTTP/1.1 101 Switching Protocols\r\n${Object.entries(
-            response.headers
-          )
-            .map(([k, v]) => `${k}: ${v}`)
-            .join("\r\n")}\r\n\r\n`
-        );
-        if (head.length) remote.write(head);
-        if (remoteHead.length) socket.write(remoteHead);
-        remote.pipe(socket);
-        socket.pipe(remote);
-        remote.on("error", () => socket.destroy());
-        socket.on("error", () => remote.destroy());
-      });
-      upstream.on("error", () => socket.destroy());
-      upstream.end();
+      const protocol = req.headers["sec-websocket-protocol"];
+      auth
+        .authorize({
+          method: "GET",
+          pathname: "/ws",
+          token: bearerFromWebSocket(protocol),
+        })
+        .then((result) => {
+          if (!result.ok) {
+            socket.end(
+              `HTTP/1.1 ${result.status} ${
+                http.STATUS_CODES[result.status]
+              }\r\nConnection: close\r\n\r\n`
+            );
+            return;
+          }
+          // Never forward the token itself; the backend authenticates the proxy by API key.
+          const headers = {
+            ...req.headers,
+            host: api.host,
+            "x-api-key": process.env.API_KEY,
+          };
+          if (auth.mode !== "private" && protocol)
+            headers["sec-websocket-protocol"] = "bearer";
+          const upstream = transport.request(new URL("/ws", api), { headers });
+          upstream.on("upgrade", (response, remote, remoteHead) => {
+            socket.write(
+              `HTTP/1.1 101 Switching Protocols\r\n${Object.entries(
+                response.headers
+              )
+                .map(([k, v]) => `${k}: ${v}`)
+                .join("\r\n")}\r\n\r\n`
+            );
+            if (head.length) remote.write(head);
+            if (remoteHead.length) socket.write(remoteHead);
+            remote.pipe(socket);
+            socket.pipe(remote);
+            remote.on("error", () => socket.destroy());
+            socket.on("error", () => remote.destroy());
+          });
+          upstream.on("error", () => socket.destroy());
+          upstream.end();
+        })
+        .catch(() => socket.destroy());
     } catch (_) {
       socket.destroy();
     }

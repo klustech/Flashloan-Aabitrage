@@ -24,6 +24,7 @@ jest.mock("../../services/api", () => ({
   stopBot: jest.fn(),
   getOpportunities: jest.fn(),
   simulateArbitrage: jest.fn(),
+  getAuthToken: jest.fn(async () => null),
 }));
 class Socket {
   close() {}

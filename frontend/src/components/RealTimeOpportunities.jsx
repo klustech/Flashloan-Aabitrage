@@ -10,6 +10,7 @@ import { useTradingStatus } from "../hooks/useTradingStatus";
 import { EmptyState, Panel, RouteFlow, StatusBadge } from "../ui/Primitives";
 import { formatUnits, time, positive } from "../ui/format";
 import { ExecutionDetails } from "./ExecutionHistory";
+import { getAuthToken } from "../services/api";
 export default function RealTimeOpportunities({ wsEndpoint }) {
   const { status, refresh, stale } = useTradingStatus();
   const [connected, setConnected] = useState(false),
@@ -25,14 +26,18 @@ export default function RealTimeOpportunities({ wsEndpoint }) {
     let mounted = true,
       socket,
       retry;
-    const connect = () => {
+    const connect = async () => {
       if (!mounted) return;
       try {
+        // The dashboard proxy reads the access token from the subprotocol list.
+        const token = await getAuthToken();
+        if (!mounted) return;
         socket = new WebSocket(
           wsEndpoint ||
             `${window.location.protocol === "https:" ? "wss" : "ws"}://${
               window.location.host
-            }/ws`
+            }/ws`,
+          token ? ["bearer", token] : undefined
         );
         socket.onopen = () => mounted && setConnected(true);
         socket.onmessage = (event) => {

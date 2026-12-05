@@ -78,6 +78,17 @@ export const setAuthTokenProvider = (provider) => {
   authTokenProvider = typeof provider === "function" ? provider : null;
 };
 
+// Current access token, or null (private dashboard or signed out). Used by the
+// WebSocket client, which cannot send an Authorization header.
+export const getAuthToken = async () => {
+  if (!authTokenProvider) return null;
+  try {
+    return (await authTokenProvider()) || null;
+  } catch (_) {
+    return null;
+  }
+};
+
 export const setUnauthorizedHandler = (handler) => {
   unauthorizedHandler = typeof handler === "function" ? handler : null;
 };
