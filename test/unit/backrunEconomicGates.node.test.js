@@ -364,7 +364,7 @@ test("validation evidence is bound to the manifest identity", () => {
     env = { BACKRUN_VALIDATION_DIR: dir };
   const manifest = buildManifest(productionProfile({}));
   assert.equal(manifest.solcVersion, "0.8.20");
-  assert.equal(manifest.executorVersion, 4);
+  assert.equal(manifest.executorVersion, 5);
   assert.ok(!manifestProblems({ ...manifest, gitDirty: false }).length);
   assert.ok(
     manifestProblems({
@@ -488,6 +488,6 @@ test("economic gates CLI turns measured reports into manifest-bound evidence", a
     fs.readFileSync(path.join(dir, "v", "size-sweep.json"), "utf8")
   );
   assert.equal(size.curves[0].selection.withinTolerance, true);
-  assert.ok(size.manifestId && size.manifest.executorVersion === 4);
+  assert.ok(size.manifestId && size.manifest.executorVersion === 5);
   await assert.rejects(main(["nope"], env), /Gate must be/);
 });

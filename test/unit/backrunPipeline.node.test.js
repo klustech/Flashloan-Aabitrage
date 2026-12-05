@@ -543,8 +543,8 @@ test("commissioning requires matching full evidence, recent unsigned PAPER and e
       submissions: 0,
       lastHeartbeat: now,
     },
-    capitalForkProof: { ...proof, mode: "CAPITAL", executorVersion: 4 },
-    flashForkProof: { ...proof, mode: "FLASH_LOAN", executorVersion: 4 },
+    capitalForkProof: { ...proof, mode: "CAPITAL", executorVersion: 5 },
+    flashForkProof: { ...proof, mode: "FLASH_LOAN", executorVersion: 5 },
     riskReview: {
       reviewed: true,
       profileFingerprint: fingerprint,
@@ -559,7 +559,7 @@ test("commissioning requires matching full evidence, recent unsigned PAPER and e
       localValidationPassed: true,
       readyForPaper: true,
       profileFingerprint: fingerprint,
-      executorVersion: 4,
+      executorVersion: 5,
     },
     projection: { economicallyReady: true, profileFingerprint: fingerprint },
   };
@@ -609,11 +609,11 @@ test("commissioning requires matching full evidence, recent unsigned PAPER and e
     },
     {
       ...evidence,
-      capitalForkProof: { ...evidence.capitalForkProof, executorVersion: 3 },
+      capitalForkProof: { ...evidence.capitalForkProof, executorVersion: 4 },
     },
     {
       ...evidence,
-      flashForkProof: { ...evidence.flashForkProof, executorVersion: 3 },
+      flashForkProof: { ...evidence.flashForkProof, executorVersion: 4 },
     },
     { ...evidence, benchmark: { ...evidence.benchmark, netNative: "1" } },
     { ...evidence, riskReview: { ...evidence.riskReview, reviewed: false } },

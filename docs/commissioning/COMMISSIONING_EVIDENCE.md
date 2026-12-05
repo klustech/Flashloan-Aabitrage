@@ -38,5 +38,5 @@ and readers refuse a mismatch.
 
 The commissioning report requires matching fingerprints on every input, a
 passing local validation report for the running code, PAPER passed, both fork
-proofs from executor v4, the risk review, the latency budget, the frequency
+proofs from executor v5, the risk review, the latency budget, the frequency
 and net floors, and a projection that covers infrastructure plus margin.

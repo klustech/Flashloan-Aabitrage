@@ -1,6 +1,6 @@
 // Read-only: derives EXPECTED_CONTRACT_CODE_HASH from the deployed executor
 // (keccak256 of its runtime code at CONTRACT_ADDRESS) after checking it is
-// executor v4 on Ethereum mainnet. Prints the line to put in the env file and
+// executor v5 on Ethereum mainnet. Prints the line to put in the env file and
 // whether the configured value already matches. Signs and changes nothing.
 // Setting the value changes the profile fingerprint: re-run local
 // validation afterwards (npm run backrun:validate-local).

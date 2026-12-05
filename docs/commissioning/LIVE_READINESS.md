@@ -2,7 +2,7 @@
 
 LIVE is an engineering decision made on evidence. Every gate is required:
 
-- executor v4 deployed and governance verified ([EXECUTOR_GOVERNANCE.md](../security/EXECUTOR_GOVERNANCE.md));
+- executor v5 deployed and governance verified ([EXECUTOR_GOVERNANCE.md](../security/EXECUTOR_GOVERNANCE.md));
 - local validation passed ([ACCEPTANCE_CRITERIA.md](../validation/ACCEPTANCE_CRITERIA.md));
 - historical benchmark of 7 days or more with complete coverage, at least 2
   independent profitable triggers and positive aggregate simulated economics;

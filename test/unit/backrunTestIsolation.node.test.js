@@ -87,7 +87,7 @@ test("core tests exclude fork tests; fork tests run serially only against a conf
   );
 });
 
-test("executor code hash is read from a mainnet v4 executor and compared with configuration", async () => {
+test("executor code hash is read from a mainnet v5 executor and compared with configuration", async () => {
   const code = "0x6080604052",
     iface = new utils.Interface([
       "function executorVersion() view returns (uint256)",
@@ -100,20 +100,20 @@ test("executor code hash is read from a mainnet v4 executor and compared with co
     resolveName: async (a) => a,
   });
   const env = { CONTRACT_ADDRESS: "0x" + "11".repeat(20) };
-  const r = await codeHash(env, provider(4));
+  const r = await codeHash(env, provider(5));
   assert.deepEqual([r.codeHash, r.matches], [utils.keccak256(code), false]);
   assert.equal(
     (
       await codeHash(
         { ...env, EXPECTED_CONTRACT_CODE_HASH: utils.keccak256(code) },
-        provider(4)
+        provider(5)
       )
     ).matches,
     true
   );
-  await assert.rejects(codeHash(env, provider(3)), /v4 required/);
+  await assert.rejects(codeHash(env, provider(4)), /v5 required/);
   await assert.rejects(
-    codeHash({ ...env, PRIVATE_KEY: "0x01" }, provider(4)),
+    codeHash({ ...env, PRIVATE_KEY: "0x01" }, provider(5)),
     /PRIVATE_KEY/
   );
 });

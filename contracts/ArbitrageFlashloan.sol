@@ -2,7 +2,7 @@
 pragma solidity 0.8.20;
 
 /// @title ArbitrageFlashloan
-/// @notice Multi-DEX arbitrage executor supporting Aave V2 flash liquidity and pre-funded capital
+/// @notice Multi-DEX arbitrage executor supporting Aave V2 and Balancer V2 flash liquidity and pre-funded capital
 /// @dev Supports N-hop dynamic paths and adaptive funding entrypoints.
 ///      Authority is split: `admin` (intended to be a multisig-controlled
 ///      timelock) governs configuration and funds; `executors` (hot bot keys)
@@ -17,6 +17,7 @@ import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IER
 import {ReentrancyGuard} from "@openzeppelin/contracts/security/ReentrancyGuard.sol";
 import {Pausable} from "@openzeppelin/contracts/security/Pausable.sol";
 import {IUniswapV2Router02} from "./interfaces/IUniswapV2Router02.sol";
+import {Address} from "@openzeppelin/contracts/utils/Address.sol";
 
 // Uniswap V3 Router Interface
 interface ISwapRouter {
@@ -56,6 +57,13 @@ interface IBalancerVault {
         uint256 limit,
         uint256 deadline
     ) external payable returns (uint256);
+
+    function flashLoan(
+        address recipient,
+        address[] memory tokens,
+        uint256[] memory amounts,
+        bytes memory userData
+    ) external;
 }
 
 // Curve Pool Interface
@@ -79,7 +87,9 @@ contract ArbitrageFlashloan is IFlashLoanReceiver, ReentrancyGuard, Pausable {
 
     ILendingPoolAddressesProvider public immutable provider;
     ILendingPool public immutable lendingPool;
-    uint256 public constant executorVersion = 4;
+    /// @notice Balancer V2 Vault used as a flash-loan source; zero disables it.
+    IBalancerVault public immutable balancerVault;
+    uint256 public constant executorVersion = 5;
     bool private loanActive;
     bool private callbackCompleted;
     bytes32 private activeDataHash;
@@ -159,7 +169,8 @@ contract ArbitrageFlashloan is IFlashLoanReceiver, ReentrancyGuard, Pausable {
         address _profitRecipient,
         address _admin,
         address _executor,
-        address[] memory _routers
+        address[] memory _routers,
+        address _balancerVault
     ) {
         require(_provider != address(0), "invalid provider");
         require(_profitRecipient != address(0), "invalid recipient");
@@ -179,6 +190,7 @@ contract ArbitrageFlashloan is IFlashLoanReceiver, ReentrancyGuard, Pausable {
 
         provider = ILendingPoolAddressesProvider(_provider);
         lendingPool = ILendingPool(provider.getLendingPool());
+        balancerVault = IBalancerVault(_balancerVault);
     }
 
     // ─── Admin Functions ────────────────────────────────────────────────────────
@@ -280,6 +292,34 @@ contract ArbitrageFlashloan is IFlashLoanReceiver, ReentrancyGuard, Pausable {
         activeDataHash = bytes32(0);
     }
 
+    /// @notice Initiate the same profit-or-revert arbitrage on a Balancer V2
+    /// Vault flash loan, which charges the Vault's flash-loan fee (set by
+    /// Balancer governance) instead of the Aave premium.
+    /// @dev The Vault holds one reentrancy lock for flash loans and swaps, so a
+    /// route financed here cannot also swap through the Vault.
+    function initiateBalancerFlashLoan(ArbitrageData calldata data) external onlyExecutor whenNotPaused {
+        require(address(balancerVault) != address(0), "balancer disabled");
+        require(!loanActive, "loan active");
+        _validateArbitrageData(data);
+        for (uint256 i = 0; i < data.steps.length; i++) {
+            require(data.steps[i].dexType != DexType.BALANCER, "balancer swap in balancer loan");
+        }
+        balanceBeforeLoan = IERC20(data.borrowToken).balanceOf(address(this));
+        loanActive = true;
+        callbackCompleted = false;
+        activeDataHash = keccak256(abi.encode(data));
+
+        address[] memory tokens = new address[](1);
+        uint256[] memory amounts = new uint256[](1);
+        tokens[0] = data.borrowToken;
+        amounts[0] = data.borrowAmount;
+
+        balancerVault.flashLoan(address(this), tokens, amounts, abi.encode(data));
+        require(callbackCompleted, "callback missing");
+        loanActive = false;
+        activeDataHash = bytes32(0);
+    }
+
     /// @notice Execute an arbitrage route with capital already held by this contract.
     /// @dev The starting capital remains in the executor; only realized profit is transferred.
     // Reviewed: the starting balance is read before the swaps and compared after
@@ -340,11 +380,42 @@ contract ArbitrageFlashloan is IFlashLoanReceiver, ReentrancyGuard, Pausable {
         // Execute arbitrage
         int256 pnl = _executeArbitrage(amounts[0], premiums[0], data);
 
-        // Settle and repay
-        _settleAndRepay(assets[0], amounts[0], premiums[0], pnl, data.route);
+        // Settle; Aave pulls the repayment through this allowance.
+        _settle(assets[0], amounts[0], premiums[0], pnl, data.route);
+        IERC20(assets[0]).safeIncreaseAllowance(address(lendingPool), amounts[0] + premiums[0]);
         callbackCompleted = true;
 
         return true;
+    }
+
+    /// @notice Balancer V2 Vault flash-loan callback.
+    /// @dev Anyone can ask the Vault to lend to this contract, so the callback
+    /// accepts only this contract's own active loan, committed by hash in
+    /// initiateBalancerFlashLoan. The Vault checks repayment after it returns.
+    // Reviewed: callbackCompleted is written after the swaps, but this function is
+    // nonReentrant, callable only by the Vault for this contract's own active
+    // loan, and both initiators refuse to start while loanActive.
+    // slither-disable-next-line reentrancy-eth
+    function receiveFlashLoan(
+        address[] calldata tokens,
+        uint256[] calldata amounts,
+        uint256[] calldata feeAmounts,
+        bytes calldata userData
+    ) external nonReentrant whenNotPaused {
+        require(address(balancerVault) != address(0) && msg.sender == address(balancerVault), "only vault");
+        require(loanActive && !callbackCompleted, "unexpected callback");
+        require(tokens.length == 1 && amounts.length == 1 && feeAmounts.length == 1, "single asset only");
+        require(keccak256(userData) == activeDataHash, "callback data mismatch");
+
+        ArbitrageData memory data = abi.decode(userData, (ArbitrageData));
+        require(tokens[0] == data.borrowToken && amounts[0] == data.borrowAmount, "callback asset mismatch");
+
+        int256 pnl = _executeArbitrage(amounts[0], feeAmounts[0], data);
+
+        // Settle; the Vault expects the repayment back before this returns.
+        _settle(tokens[0], amounts[0], feeAmounts[0], pnl, data.route);
+        IERC20(tokens[0]).safeTransfer(address(balancerVault), amounts[0] + feeAmounts[0]);
+        callbackCompleted = true;
     }
 
     // ─── Internal Swap Functions ────────────────────────────────────────────────
@@ -455,31 +526,27 @@ contract ArbitrageFlashloan is IFlashLoanReceiver, ReentrancyGuard, Pausable {
         return IBalancerVault(step.router).swap(singleSwap, funds, step.minAmountOut, block.timestamp);
     }
 
+    // Older Curve pools, the DAI/USDC/USDT 3pool among them, return nothing from
+    // exchange. A typed call would revert decoding the missing return value, so
+    // the call is made without decoding one. Address.functionCall still requires
+    // code at the target and bubbles the pool's revert. The output is the balance
+    // change that _executeSwap measures.
     function _swapCurve(SwapStep memory step, uint256 amountIn) internal returns (uint256) {
-        uint256 balanceBefore = IERC20(step.tokenOut).balanceOf(address(this));
-
-        if (step.curveUnderlying) {
-            ICurvePool(step.router).exchange_underlying(
-                step.curveIndexIn,
-                step.curveIndexOut,
-                amountIn,
-                step.minAmountOut
-            );
-        } else {
-            ICurvePool(step.router).exchange(
-                step.curveIndexIn,
-                step.curveIndexOut,
-                amountIn,
-                step.minAmountOut
-            );
-        }
-
-        return IERC20(step.tokenOut).balanceOf(address(this)) - balanceBefore;
+        bytes4 selector = step.curveUnderlying ? ICurvePool.exchange_underlying.selector : ICurvePool.exchange.selector;
+        // Reviewed: the pool's return data is ignored on purpose (see above).
+        // slither-disable-next-line unused-return
+        Address.functionCall(
+            step.router,
+            abi.encodeWithSelector(selector, step.curveIndexIn, step.curveIndexOut, amountIn, step.minAmountOut)
+        );
+        return 0;
     }
 
     // ─── Settlement ─────────────────────────────────────────────────────────────
 
-    function _settleAndRepay(
+    // Pays the profit out and leaves principal + fee for the lender. Each
+    // callback then repays its own lender.
+    function _settle(
         address asset,
         uint256 principal,
         uint256 fee,
@@ -498,9 +565,6 @@ contract ArbitrageFlashloan is IFlashLoanReceiver, ReentrancyGuard, Pausable {
             token.safeTransfer(profitRecipient, profit);
             emit ProfitWithdrawn(asset, profitRecipient, profit);
         }
-
-        // Approve Aave to pull repayment
-        token.safeIncreaseAllowance(address(lendingPool), debt);
 
         emit ArbitrageExecuted(principal, pnl, route);
     }

@@ -338,10 +338,10 @@ test("the service feeds PAPER evidence and exposes the dashboard", async () => {
   );
   assert.equal(r.rejections.DUPLICATE_TRIGGER, 1);
   assert.equal(d.mode, "PAPER");
-  assert.equal(d.executorVersion, 4);
+  assert.equal(d.executorVersion, 5);
   assert.equal(d.signatures, 0);
   assert.equal(d.submissions, 0);
   assert.deepEqual(d.topRejections, [{ code: "DUPLICATE_TRIGGER", count: 1 }]);
   assert.equal(d.continuity.of, 7);
-  assert.equal(service.status().executorVersion, 4);
+  assert.equal(service.status().executorVersion, 5);
 });

@@ -27,6 +27,7 @@ async function main() {
 
     // ArbitrageFlashloan parameters
     AAVE_LENDING_POOL_ADDRESS_PROVIDER,
+    BALANCER_VAULT, // optional; unset deploys without Balancer flash loans
 
     // Timelock parameters
     TIMELOCK_MIN_DELAY_SEC, // e.g. "86400" for 24h delay
@@ -166,6 +167,9 @@ async function main() {
   const routers = APPROVED_ROUTERS.split(",").map((addr) =>
     ethers.utils.getAddress(addr.trim())
   );
+  const balancerVault = BALANCER_VAULT
+    ? ethers.utils.getAddress(BALANCER_VAULT)
+    : ethers.constants.AddressZero;
 
   // OZ TimelockController constructor: (uint256 minDelay, address[] proposers, address[] executors, address admin)
   // admin = AddressZero: the timelock administers itself, so the deployer keeps no role.
@@ -183,7 +187,7 @@ async function main() {
   console.log(`✅  ArbitrageTimelock deployed at: ${timelock.address}\n`);
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // 2. Deploy ArbitrageFlashloan (provider, profitRecipient, admin=timelock, executor, routers)
+  // 2. Deploy ArbitrageFlashloan (provider, profitRecipient, admin=timelock, executor, routers, balancerVault)
   // ─────────────────────────────────────────────────────────────────────────────
   console.log("🚀  Deploying ArbitrageFlashloan...");
   const ArbFactory = await ethers.getContractFactory(
@@ -200,6 +204,7 @@ async function main() {
     timelock.address, // _admin
     operator, // _executor
     routers, // _routers
+    balancerVault, // _balancerVault (zero disables Balancer flash loans)
     {
       maxFeePerGas,
       maxPriorityFeePerGas,
@@ -250,6 +255,7 @@ async function main() {
           timelock.address,
           operator,
           routers,
+          balancerVault,
         ],
       });
       console.log("✅  Verification of ArbitrageFlashloan succeeded!\n");
@@ -260,7 +266,7 @@ async function main() {
           `      npx hardhat verify --network ${network.name} ${arbitrage.address} ` +
           `${AAVE_LENDING_POOL_ADDRESS_PROVIDER} ${profitRecipient} ${
             timelock.address
-          } ${operator} '[${routers.join(",")}]'\n`
+          } ${operator} '[${routers.join(",")}]' ${balancerVault}\n`
       );
     }
   } else {

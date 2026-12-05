@@ -3,11 +3,13 @@
 ## Status
 
 > **Superseded executor version.** This design record describes executor v3.
-> The operating executor is **v4** (`EXECUTOR_VERSION` in
-> `server/config/executorVersion.js`), which adds role separation and an on-chain
-> router allowlist; see [EXECUTOR_GOVERNANCE.md](security/EXECUTOR_GOVERNANCE.md). Readiness,
-> fork proofs, benchmarks and the commissioning report accept only v4 evidence.
-> References to v2/v3 below are kept as history.
+> The operating executor is **v5** (`EXECUTOR_VERSION` in
+> `server/config/executorVersion.js`). v4 added role separation and an on-chain
+> router allowlist; v5 adds Balancer Vault flash loans and swaps through Curve
+> pools whose `exchange` returns nothing; see
+> [EXECUTOR_GOVERNANCE.md](security/EXECUTOR_GOVERNANCE.md). Readiness, fork proofs,
+> benchmarks and the commissioning report accept only v5 evidence. References
+> to v2/v3 below are kept as history.
 
 This blueprint defines the architectural change from the current post-block, flash-loan-first arbitrage scanner to a transaction-triggered, WETH-first, adaptive-funding backrun system.
 

@@ -16,7 +16,7 @@ Each DEX integration has specific characteristics and limitations.
 
 ### Profit-or-Revert (no loss cap)
 
-The contract is **profit-or-revert**: after running the route it requires the final balance to be at least `borrowed + Aave premium + minProfit`, otherwise the whole transaction reverts. There is **no `maxLossBps` / max-loss-cap** parameter — the previous loss-cap mechanism was removed because it never actually enforced anything. A trade therefore either settles profitably or reverts atomically; it cannot settle at a loss.
+The contract is **profit-or-revert**: after running the route it requires the final balance to be at least `borrowed + flash-loan fee + minProfit` (the Aave V2 premium, or the Balancer Vault fee for `initiateBalancerFlashLoan`), otherwise the whole transaction reverts. There is **no `maxLossBps` / max-loss-cap** parameter — the previous loss-cap mechanism was removed because it never actually enforced anything. A trade therefore either settles profitably or reverts atomically; it cannot settle at a loss.
 
 ### Flash-loan surface
 

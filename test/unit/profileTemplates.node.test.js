@@ -24,6 +24,12 @@ test("arbitrage templates scan DAI, WETH and USDC with per-token limits", () => 
     assert.deepEqual(profile.borrowSymbols, ["DAI", "WETH", "USDC"], file);
     assert.equal(profile.borrowLimits.WETH.maxAmount, "15", file);
     assert.equal(profile.backrun.enabled, false, file);
+    assert.deepEqual(profile.flashloanSources, ["balancer", "aave"], file);
+    assert.equal(
+      profile.balancerVault,
+      "0xba12222222228d8ba445958a75a0704d566bf2c8",
+      file
+    );
   }
 });
 

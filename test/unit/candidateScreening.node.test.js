@@ -168,7 +168,7 @@ test("five-token PAPER cycle discovers a known profitable V2 route beyond mislea
         premiumBps: 9,
         availableLiquidity: utils.parseEther("50000"),
       }),
-      fee: (x, bps) => bn(x).mul(bps).add(5000).div(10000),
+      fee: (x, terms) => bn(x).mul(terms.premiumBps).add(5000).div(10000),
     },
     operatorAddress: A,
     contract: {

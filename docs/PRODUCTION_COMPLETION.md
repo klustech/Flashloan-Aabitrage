@@ -23,7 +23,7 @@ The application now uses an Ethereum-only deterministic execution path. This doc
 
 Create `.env` from the production environment example and supply your real RPC, PostgreSQL, API authentication and executor configuration. Keep credentials out of git. `PRIVATE_KEY` is optional for PAPER, required only for LIVE/deployment. PAPER requires `OPERATOR_ADDRESS` (the executor role holder) and uses that address as `eth_call` sender without signing.
 
-For a new contract deployment, `npm run deploy:production` deploys the hardened executor and timelock on Ethereum. This command spends real deployment gas; it is **not** executed by the application or this implementation. Copy the non-secret addresses and expected runtime hash from `runtime/deployment.json` into `.env`. Existing contracts are not automatically upgraded. The current executor exposes `executorVersion=4`: the executor-only pre-funded capital path and the hardened flash-loan path, with admin/executor role separation and an on-chain router allowlist (see [EXECUTOR_GOVERNANCE.md](security/EXECUTOR_GOVERNANCE.md)). Readiness accepts only version 4, so older deployments must be explicitly redeployed with a new expected bytecode hash.
+For a new contract deployment, `npm run deploy:production` deploys the hardened executor and timelock on Ethereum. This command spends real deployment gas; it is **not** executed by the application or this implementation. Copy the non-secret addresses and expected runtime hash from `runtime/deployment.json` into `.env`. Existing contracts are not automatically upgraded. The current executor exposes `executorVersion=5`: the executor-only pre-funded capital path and hardened Aave V2 and Balancer Vault flash-loan paths, with admin/executor role separation and an on-chain router allowlist (see [EXECUTOR_GOVERNANCE.md](security/EXECUTOR_GOVERNANCE.md) and [EXECUTOR_V5.md](architecture/EXECUTOR_V5.md)). Readiness accepts only version 5, so older deployments must be explicitly redeployed with a new expected bytecode hash. Redeploying changes the profile fingerprint, so PAPER continuity and commissioning evidence start again.
 
 Run the database migration before updating an existing deployment:
 
@@ -94,9 +94,31 @@ Each round trip to the node costs the scan budget, so the scan avoids the ones t
 
 ## Borrow tokens
 
-`BORROW_TOKENS` lists the tokens arbitrage routes start and end in. The templates scan `DAI,WETH,USDC`; the code default is still `DAI` alone. Every borrow token has its own token-denominated limits: `BORROW_MIN_PROFIT_<SYMBOL>` (the profit floor, also sent to the executor as its on-chain minimum together with the gas and builder budget), and `BORROW_MIN_AMOUNT_<SYMBOL>` and `BORROW_MAX_AMOUNT_<SYMBOL>` (the sizing range, further capped by Aave liquidity). With a single borrow token the older global `MIN_PROFIT_TOKEN`, `MIN_BORROW_AMOUNT` and `MAX_BORROW_AMOUNT` still apply when the per-token values are absent, so existing single-token profiles resolve unchanged. With several borrow tokens all three per-token values are required for each one, and startup refuses a profile that lacks any of them. One number cannot mean the same thing in DAI and WETH, so the dashboard's borrow-amount settings apply only with a single borrow token; with several, the API refuses to change them.
+`BORROW_TOKENS` lists the tokens arbitrage routes start and end in. The templates scan `DAI,WETH,USDC`; the code default is still `DAI` alone. Every borrow token has its own token-denominated limits: `BORROW_MIN_PROFIT_<SYMBOL>` (the profit floor, also sent to the executor as its on-chain minimum together with the gas and builder budget), and `BORROW_MIN_AMOUNT_<SYMBOL>` and `BORROW_MAX_AMOUNT_<SYMBOL>` (the sizing range, further capped by the chosen lender's liquidity). With a single borrow token the older global `MIN_PROFIT_TOKEN`, `MIN_BORROW_AMOUNT` and `MAX_BORROW_AMOUNT` still apply when the per-token values are absent, so existing single-token profiles resolve unchanged. With several borrow tokens all three per-token values are required for each one, and startup refuses a profile that lacks any of them. One number cannot mean the same thing in DAI and WETH, so the dashboard's borrow-amount settings apply only with a single borrow token; with several, the API refuses to change them.
 
 Gas and builder costs are converted into the borrow token through its Uniswap V2 pool against WETH, so a borrow token needs such a pool. The limits are part of the profile fingerprint: changing them restarts PAPER continuity and invalidates earlier commissioning evidence.
+
+## Flash-loan sources
+
+`FLASHLOAN_SOURCES` lists where the scanner may borrow, in order of preference
+at equal cost. The default, `balancer,aave`, borrows from the Balancer V2 Vault
+(`BALANCER_VAULT`, default `0xBA12222222228d8Ba445958a75a0704d566BF2C8`) or from
+Aave V2. For each borrow token at each block the scanner reads both lenders'
+terms at that block: the Vault's fee from its protocol fees collector and its
+balance of the token, and Aave's premium and reserve liquidity. It then sizes
+the trade with one of them: the lender that can lend the whole borrow cap,
+then the cheaper one at that amount. A cheaper lender that holds less than the
+cap loses to one that holds all of it; a lender whose read fails drops out for
+that block. The ledger records the choice as `flashloanSource`.
+
+`initiateBalancerFlashLoan` refuses routes through Balancer pools, because the
+Vault's reentrancy lock covers both. The scanner trades no Balancer pools.
+
+Set `FLASHLOAN_SOURCES=aave` to borrow from Aave only. The deployed executor
+must match the profile: `deploy:production` passes the Vault only when
+`balancer` is listed, and readiness fails when `balancer` is listed but the
+executor's `balancerVault()` differs. Backrun FLASH_LOAN funding still borrows
+from Aave only.
 
 ## Commissioning gates still require a configured environment
 

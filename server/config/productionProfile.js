@@ -10,6 +10,21 @@ function optionalPositiveDecimal(value, name) {
     throw new Error(`${name} must be a positive decimal`);
   return text;
 }
+// Flash-loan sources in order of preference when they cost the same. The
+// Balancer Vault charges the fee Balancer governance sets (zero for most of
+// its history); Aave V2 charges 9 bps.
+function flashloanSources(env = process.env) {
+  const names = (env.FLASHLOAN_SOURCES || "balancer,aave")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (!names.length || new Set(names).size !== names.length)
+    throw new Error("FLASHLOAN_SOURCES must list distinct sources");
+  for (const name of names)
+    if (!["balancer", "aave"].includes(name))
+      throw new Error(`Unknown flash-loan source ${name}`);
+  return names;
+}
 function borrowSymbols(env = process.env) {
   return (env.BORROW_TOKENS || "DAI")
     .split(",")
@@ -124,6 +139,10 @@ function productionProfile(env = process.env) {
         network.aave.v2.lendingPoolAddressProvider,
       lendingPool: env.AAVE_V2_LENDING_POOL || network.aave.v2.lendingPool,
     },
+    flashloanSources: flashloanSources(env),
+    balancerVault: address(
+      env.BALANCER_VAULT || network.dexRouters.balancer.vault
+    ),
     contractAddress: env.CONTRACT_ADDRESS,
     operatorAddress: env.OPERATOR_ADDRESS,
     // Governance (multisig-controlled timelock) that administers the executor.

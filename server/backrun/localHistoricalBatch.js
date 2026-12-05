@@ -9,6 +9,7 @@ const { scanTwoLeg } = require("../scripts/crossDexScanner");
 const { SWAP_TOPICS } = require("./triggerDecoder");
 const { verifyReceipts } = require("./historicalReplay");
 const { AaveV2 } = require("../flashloan/aaveV2");
+const { executorBalancerVault } = require("../flashloan/sources");
 const {
   prepareLocalExecutor,
   executeLocalMode,
@@ -662,6 +663,7 @@ async function evaluateTrigger({
       artifact,
       addressesProvider: profile.flashloanProvider.addressesProvider,
       lendingPool: profile.flashloanProvider.lendingPool,
+      balancerVault: executorBalancerVault(profile),
       wrappedNative: profile.tokens.WETH,
       amount: options.maximum,
       routers: approvedRouters(profile, pools),

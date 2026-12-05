@@ -25,7 +25,8 @@ describe("Executor v4 adversarial invariants", function () {
       executor.address,
       governance.address,
       executor.address,
-      routers
+      routers,
+      ethers.constants.AddressZero
     );
   }
   function step(router, tokenIn, tokenOut, minAmountOut = 1) {

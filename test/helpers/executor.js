@@ -1,10 +1,12 @@
 // Deploys ArbitrageFlashloan with the hot signer (signers[0]) as executor, a
 // separate governance signer (the last one) as admin, and the given routers.
+// balancerVault defaults to zero, which disables Balancer flash loans.
 async function deployExecutor(
   ethers,
   providerAddress,
   recipient,
-  routers = []
+  routers = [],
+  balancerVault = ethers.constants.AddressZero
 ) {
   const signers = await ethers.getSigners();
   const executor = signers[0],
@@ -15,7 +17,8 @@ async function deployExecutor(
     recipient,
     governance.address,
     executor.address,
-    routers
+    routers,
+    balancerVault
   );
   await arb.deployed();
   return { arb, governance, executor };

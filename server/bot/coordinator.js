@@ -7,7 +7,12 @@ const { TokenRegistry } = require("../market/tokenRegistry");
 const { PoolRegistry, edge } = require("../market/poolRegistry");
 const { createProvider, pinnedBlock } = require("../market/marketState");
 const { createAdapters } = require("../dex");
-const { AaveV2 } = require("../flashloan/aaveV2");
+const { FlashloanSources } = require("../flashloan/sources");
+// The executor entry point that borrows from the chosen flash-loan source.
+const executorEntry = (terms) =>
+  terms?.source === "balancer"
+    ? "initiateBalancerFlashLoan"
+    : "initiateFlashLoan";
 const { QuoteEngine } = require("./quoteEngine");
 const { sizeTrade, sizingSeed } = require("./tradeSizer");
 const { PoolStateCache } = require("../market/poolStateCache");
@@ -58,7 +63,7 @@ class Coordinator {
     this.poolRegistry = new PoolRegistry(this.tokens);
     this.adapters = adapters || createAdapters(this.provider, this.profile);
     this.quoter = new QuoteEngine(this.adapters);
-    this.flashloan = new AaveV2(this.provider, this.profile.flashloanProvider);
+    this.flashloan = new FlashloanSources(this.provider, this.profile);
     this.marketCache = new PoolStateCache({
       provider: this.provider,
       adapters: this.adapters,
@@ -285,7 +290,12 @@ class Coordinator {
     this.termsCache ||= new Map();
     const key = `${block.hash}:${token}`;
     if (!this.termsCache.has(key))
-      this.termsCache.set(key, this.flashloan.terms(token, block.number));
+      this.termsCache.set(
+        key,
+        this.flashloan.terms(token, block.number, {
+          maxInput: this.borrowCap(token),
+        })
+      );
     return abortable(this.termsCache.get(key), signal);
   }
   // The profile's token-denominated limits for one borrow token.
@@ -301,23 +311,30 @@ class Coordinator {
   minimumProfit(token) {
     return this.tokens.parse(token, this.limits(token).minProfit);
   }
-  bounds(route, terms) {
-    const limits = this.limits(route.borrowToken);
-    // Dashboard borrow amounts are in borrow-token units, so they only have
-    // one meaning when there is one borrow token. With several, the
-    // per-token profile limits apply on their own.
-    const overrides =
-      this.profile.borrowSymbols.length === 1 ? this.overrides : {};
-    const cap = this.tokens.parse(route.borrowToken, limits.maxAmount),
+  // Dashboard borrow amounts are in borrow-token units, so they only have
+  // one meaning when there is one borrow token. With several, the per-token
+  // profile limits apply on their own.
+  borrowOverrides() {
+    return this.profile.borrowSymbols.length === 1 ? this.overrides || {} : {};
+  }
+  // The largest borrow the limits allow for a token, before lender liquidity.
+  borrowCap(token) {
+    const limits = this.limits(token),
+      overrides = this.borrowOverrides();
+    const cap = this.tokens.parse(token, limits.maxAmount),
       requested = this.tokens.parse(
-        route.borrowToken,
+        token,
         overrides.maxBorrowAmount ?? limits.maxAmount
       );
-    const maximum = requested.lt(cap) ? requested : cap;
+    return requested.lt(cap) ? requested : cap;
+  }
+  bounds(route, terms) {
+    const limits = this.limits(route.borrowToken);
+    const maximum = this.borrowCap(route.borrowToken);
     return {
       minInput: this.tokens.parse(
         route.borrowToken,
-        overrides.minBorrowAmount ?? limits.minAmount
+        this.borrowOverrides().minBorrowAmount ?? limits.minAmount
       ),
       maxInput: maximum.lt(terms.availableLiquidity)
         ? maximum
@@ -339,7 +356,7 @@ class Coordinator {
       borrowToken: quote.route.borrowToken,
       borrowAmount: quote.borrowAmount,
       expectedFinalAmount: quote.expectedFinalAmount,
-      flashloanFee: this.flashloan.fee(quote.borrowAmount, terms.premiumBps),
+      flashloanFee: this.flashloan.fee(quote.borrowAmount, terms),
       estimatedGasUnits: gasUnits,
       gasCostNative: gasNative,
       gasCostBorrowToken: gasBorrow,
@@ -357,7 +374,7 @@ class Coordinator {
     );
     const gross = quote.expectedFinalAmount
       .sub(amount)
-      .sub(this.flashloan.fee(amount, terms.premiumBps));
+      .sub(this.flashloan.fee(amount, terms));
     if (gross.lte(this.minimumProfit(route.borrowToken)))
       throw new Error("Not profitable after premium");
     const nativeGross = await abortable(
@@ -395,7 +412,7 @@ class Coordinator {
     );
     const gross = quote.expectedFinalAmount
       .sub(quote.borrowAmount)
-      .sub(this.flashloan.fee(quote.borrowAmount, terms.premiumBps));
+      .sub(this.flashloan.fee(quote.borrowAmount, terms));
     const nativeGross = await abortable(
       this.converter(route.borrowToken).toNative(gross, block.number),
       signal
@@ -409,16 +426,16 @@ class Coordinator {
       )
     );
     const from = address(this.operatorAddress);
+    const entry = executorEntry(terms);
     this.scanStats.transactionCalls++;
     await abortable(
       this.provider.call(
         {
           to: this.contract.address,
           from,
-          data: this.contract.interface.encodeFunctionData(
-            "initiateFlashLoan",
-            [preliminary]
-          ),
+          data: this.contract.interface.encodeFunctionData(entry, [
+            preliminary,
+          ]),
         },
         block.number
       ),
@@ -429,9 +446,7 @@ class Coordinator {
       this.provider.estimateGas({
         to: this.contract.address,
         from,
-        data: this.contract.interface.encodeFunctionData("initiateFlashLoan", [
-          preliminary,
-        ]),
+        data: this.contract.interface.encodeFunctionData(entry, [preliminary]),
       }),
       signal
     );
@@ -477,9 +492,7 @@ class Coordinator {
     const transaction = {
       to: this.contract.address,
       from,
-      data: this.contract.interface.encodeFunctionData("initiateFlashLoan", [
-        data,
-      ]),
+      data: this.contract.interface.encodeFunctionData(entry, [data]),
       gasLimit,
       maxFeePerGas: tip.maxFeePerGas,
       maxPriorityFeePerGas: tip.maxPriorityFeePerGas,
@@ -513,6 +526,7 @@ class Coordinator {
       token: this.tokens.get(route.borrowToken),
       borrowAmount: quote.borrowAmount,
       flashloanPremium: economics.flashloanFee,
+      flashloanSource: terms.source || "aave",
       route,
       swapData: data,
       economics,
@@ -867,6 +881,8 @@ class Coordinator {
         chain: this.profile.chain,
         chainId: this.profile.chainId,
         flashloanProvider: this.profile.flashloanProvider,
+        flashloanSources: this.profile.flashloanSources,
+        balancerVault: this.profile.balancerVault,
         strategies: ["CROSS_DEX_TWO_LEG", "TRIANGULAR_THREE_LEG"],
         backrun: this.profile.backrun,
         fingerprint: this.profile.fingerprint,

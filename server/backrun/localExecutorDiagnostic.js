@@ -1,6 +1,12 @@
 const zlib = require("zlib");
 const { EXECUTOR_VERSION } = require("../config/executorVersion");
-const { Contract, ContractFactory, Wallet, utils } = require("ethers");
+const {
+  Contract,
+  ContractFactory,
+  Wallet,
+  constants,
+  utils,
+} = require("ethers");
 const { bn, address, serialize } = require("../bot/units");
 const { verifyReceipts } = require("./historicalReplay");
 const { latestBlock } = require("./forkBackend");
@@ -43,6 +49,7 @@ async function prepareLocalExecutor({
   artifact,
   addressesProvider,
   lendingPool,
+  balancerVault = constants.AddressZero,
   wrappedNative,
   amount,
   routers,
@@ -115,7 +122,8 @@ async function prepareLocalExecutor({
       owner,
       governance,
       owner,
-      routers
+      routers,
+      balancerVault
     );
     deploymentReceipt = await sendLocal(deployment.data);
     executor = new Contract(

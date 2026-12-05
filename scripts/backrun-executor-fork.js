@@ -20,6 +20,7 @@ const { PoolRegistry } = require("../server/market/poolRegistry");
 const { createAdapters } = require("../server/dex");
 const { address, bn } = require("../server/bot/units");
 const { replayDiagnostic } = require("./backrun-replay-diagnostics");
+const { executorBalancerVault } = require("../server/flashloan/sources");
 
 async function compile() {
   const child = spawn(
@@ -129,6 +130,7 @@ async function main({ progress = () => {} } = {}) {
       artifact,
       addressesProvider: profile.flashloanProvider.addressesProvider,
       lendingPool: profile.flashloanProvider.lendingPool,
+      balancerVault: executorBalancerVault(profile),
       routers: Object.values(profile.routers).map((r) => r.router),
       wrappedNative: profile.tokens.WETH,
       amount: bn(fixture.amountIn),

@@ -24,7 +24,8 @@ describe("Production executor invariants", function () {
       owner.address,
       governance.address,
       owner.address,
-      [r1.address, r2.address]
+      [r1.address, r2.address],
+      ethers.constants.AddressZero
     );
     await a.mint(pool.address, amount.mul(10));
     await b.mint(r1.address, amount.mul(10));
@@ -124,7 +125,7 @@ describe("Production executor invariants", function () {
     );
   });
   it("pause prevents flashloan initiation and executor version is explicit", async () => {
-    expect(await arb.executorVersion()).to.equal(4);
+    expect(await arb.executorVersion()).to.equal(5);
     await arb.pause();
     await expect(arb.initiateFlashLoan(data())).to.be.revertedWith(
       "Pausable: paused"

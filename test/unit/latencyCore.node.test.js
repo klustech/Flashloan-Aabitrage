@@ -335,6 +335,7 @@ test("selected route must pass measured executor gas, full calls and actual net 
   for (const profitable of [true, false]) {
     let calls = 0,
       estimates = 0;
+    const entries = [];
     const c = Object.create(Coordinator.prototype);
     const quote = {
       route,
@@ -369,7 +370,12 @@ test("selected route must pass measured executor gas, full calls and actual net 
       quoter: { quoteRoute: async () => quote, buildData: () => ({}) },
       contract: {
         address: a(99),
-        interface: { encodeFunctionData: () => "0x" },
+        interface: {
+          encodeFunctionData: (name) => {
+            entries.push(name);
+            return "0x";
+          },
+        },
         profitRecipient: async () => B,
       },
       provider: {
@@ -401,12 +407,26 @@ test("selected route must pass measured executor gas, full calls and actual net 
         prepared.economics.gasEstimation,
         "executor_estimate_with_margin"
       );
+      assert.equal(prepared.record.flashloanSource, "aave");
+      assert.deepEqual(new Set(entries), new Set(["initiateFlashLoan"]));
     } else {
       await assert.rejects(c.prepare({ quote }, {}, block(1)), /Net profit/);
       assert.equal(c.ledger.records.size, 0);
     }
     assert.equal(calls, 2);
     assert.equal(estimates, 1);
+    if (profitable) {
+      // Terms from the Balancer Vault call the executor's Balancer entry point
+      // for the simulation, the gas estimate and the transaction alike.
+      entries.length = 0;
+      const prepared = await c.prepare(
+        { quote },
+        { source: "balancer" },
+        block(1)
+      );
+      assert.equal(prepared.record.flashloanSource, "balancer");
+      assert.deepEqual(entries, Array(3).fill("initiateBalancerFlashLoan"));
+    }
   }
 });
 test("aborting during signer-balance validation prevents signing", async () => {

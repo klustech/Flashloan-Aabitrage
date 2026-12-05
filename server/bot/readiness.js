@@ -32,7 +32,7 @@ async function startupChecks({
       utils.keccak256(code) !== profile.expectedContractCodeHash
     )
       throw new Error("EXPECTED_CONTRACT_CODE_HASH missing/mismatched");
-    // Readiness also checks v4-only roles; any other version is not operable.
+    // Readiness checks roles only this version has; any other version is not operable.
     const version = Number((await contract.executorVersion()).toString());
     if (version !== EXECUTOR_VERSION)
       throw new Error(
@@ -99,6 +99,18 @@ async function startupChecks({
     )
       throw new Error("Aave provider changed");
   });
+  // The executor fixes its Balancer Vault at deployment. A profile that
+  // borrows from Balancer needs that Vault; one that does not, ignores it.
+  if (profile.flashloanSources?.includes("balancer"))
+    await check("balancer", async () => {
+      const vault = address(await contract.balancerVault());
+      if (vault !== address(profile.balancerVault))
+        throw new Error(
+          "executor Balancer Vault mismatch (redeploy with BALANCER_VAULT or set FLASHLOAN_SOURCES=aave)"
+        );
+      if ((await provider.getCode(vault)) === "0x")
+        throw new Error("Balancer Vault has no code");
+    });
   for (const [dex, config] of Object.entries(profile.routers))
     await check(dex, async () => {
       for (const addr of [config.router, config.factory, config.quoter].filter(

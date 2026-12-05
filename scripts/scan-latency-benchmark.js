@@ -55,10 +55,11 @@ async function run({ latencyMs = 50, blocks = 6, dbMs = 2, env = {} } = {}) {
     execution: { reconcile: async () => 0 },
     flashloan: {
       terms: async () => ({
+        source: "aave",
         premiumBps: 9,
         availableLiquidity: utils.parseUnits("1000000000", 18),
       }),
-      fee: (amount, bps) => amount.mul(bps).add(5000).div(10000),
+      fee: (amount, terms) => amount.mul(terms.premiumBps).add(5000).div(10000),
     },
     // Executor simulation is a fixed cost outside what this measures.
     prepare: async () => {

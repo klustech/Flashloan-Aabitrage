@@ -8,7 +8,7 @@ Source of truth: `server/backrun/validation/acceptance.js`. Every one of the
 | ------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | compiler            | `step-compiler`        | `hardhat compile --force` succeeds; manifest solc is 0.8.20                                                                                                                                                                                                                                                                                                                                   |
 | core-tests          | `step-core-tests`      | `npm run test:core` exits 0                                                                                                                                                                                                                                                                                                                                                                   |
-| contract-tests      | `step-contract-tests`  | `npx hardhat test` exits 0 (unit, security, executor v4 adversarial suite)                                                                                                                                                                                                                                                                                                                    |
+| contract-tests      | `step-contract-tests`  | `npx hardhat test` exits 0 (unit, security, executor adversarial and v5 suites)                                                                                                                                                                                                                                                                                                               |
 | static-analysis     | `step-static-analysis` | Slither has no High finding outside mocks; dependency audit has no unreviewed high/critical advisory                                                                                                                                                                                                                                                                                          |
 | fork-tests          | `step-fork-tests`      | Anvil fork tests pass with zero skipped                                                                                                                                                                                                                                                                                                                                                       |
 | canonical-replay    | `canonical-replay`     | Sweep/batch reports come from this executor version and artifact hash; ≥1 measured CAPITAL and ≥1 measured FLASH_LOAN execution; every successful execution receipt-verified, same-block, principal preserved; no unresolved technical replay errors                                                                                                                                          |
@@ -26,7 +26,7 @@ Source of truth: `server/backrun/validation/acceptance.js`. Every one of the
 
 Every required gate passed on evidence produced by this exact commit,
 executor build, compiler and profile. It covers the blueprint's checklist: required tests green,
-executor v4 confirmed, profitable historical case reproduced, no replay
+executor v5 confirmed, profitable historical case reproduced, no replay
 mismatch, CAPITAL and FLASH_LOAN succeed, sensible sizing, negative gas,
 builder and liquidity scenarios rejected, funding accounting consistent,
 failure injection fail-closed, restart without duplicates, p95/p99 latency
@@ -50,7 +50,7 @@ default 168).
 | ----------------------------------------- | :----------: | :----------------: |
 | Core / Hardhat tests                      |     yes      |        yes         |
 | Slither / audit                           |     yes      |        yes         |
-| v4 governance                             |     yes      |        yes         |
+| v5 governance                             |     yes      |        yes         |
 | Canonical replay (CAPITAL and FLASH_LOAN) |     yes      |        yes         |
 | Size, gas, builder, liquidity, parity     |     yes      |        yes         |
 | Failure injection, recovery               |     yes      |        yes         |

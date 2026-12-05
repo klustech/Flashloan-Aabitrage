@@ -21,14 +21,15 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
     provider = await Provider.deploy(lendingPool.address);
     await provider.deployed();
 
-    // Constructor: (provider, profitRecipient, admin, executor).
+    // Constructor: (provider, profitRecipient, admin, executor, routers, balancerVault).
     Factory = await ethers.getContractFactory("ArbitrageFlashloan");
     arbitrage = await Factory.deploy(
       provider.address,
       executor.address,
       governance.address,
       executor.address,
-      []
+      [],
+      ethers.constants.AddressZero
     );
     await arbitrage.deployed();
   });
@@ -37,7 +38,7 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
     expect(await arbitrage.admin()).to.equal(governance.address);
     expect(await arbitrage.executors(executor.address)).to.equal(true);
     expect(await arbitrage.executors(governance.address)).to.equal(false);
-    expect(await arbitrage.executorVersion()).to.equal(4);
+    expect(await arbitrage.executorVersion()).to.equal(5);
   });
 
   it("assigns the configured profit recipient", async () => {
@@ -61,7 +62,8 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
         executor.address,
         governance.address,
         executor.address,
-        []
+        [],
+        Z
       )
     ).to.be.revertedWith("invalid provider");
     await expect(
@@ -70,7 +72,8 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
         Z,
         governance.address,
         executor.address,
-        []
+        [],
+        Z
       )
     ).to.be.revertedWith("invalid recipient");
     await expect(
@@ -79,7 +82,8 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
         executor.address,
         Z,
         executor.address,
-        []
+        [],
+        Z
       )
     ).to.be.revertedWith("invalid admin");
     await expect(
@@ -88,7 +92,8 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
         executor.address,
         governance.address,
         Z,
-        []
+        [],
+        Z
       )
     ).to.be.revertedWith("invalid executor");
     await expect(
@@ -97,7 +102,8 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
         executor.address,
         executor.address,
         executor.address,
-        []
+        [],
+        Z
       )
     ).to.be.revertedWith("invalid executor");
     await expect(
@@ -106,7 +112,8 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
         executor.address,
         governance.address,
         executor.address,
-        [Z]
+        [Z],
+        Z
       )
     ).to.be.revertedWith("zero router");
     const seeded = await Factory.deploy(
@@ -114,7 +121,8 @@ describe("ArbitrageFlashloan - Unit Tests", function () {
       executor.address,
       governance.address,
       executor.address,
-      [other.address]
+      [other.address],
+      Z
     );
     expect(await seeded.approvedRouters(other.address)).to.equal(true);
   });

@@ -17,6 +17,7 @@ const {
   summarizeSweep,
 } = require("../server/backrun/localSweep");
 const { AaveV2 } = require("../server/flashloan/aaveV2");
+const { executorBalancerVault } = require("../server/flashloan/sources");
 const { bn } = require("../server/bot/units");
 const { replayDiagnostic } = require("./backrun-replay-diagnostics");
 const { EXECUTOR_VERSION } = require("../server/config/executorVersion");
@@ -132,6 +133,7 @@ async function main({ progress = () => {} } = {}) {
         artifact,
         addressesProvider: profile.flashloanProvider.addressesProvider,
         lendingPool: profile.flashloanProvider.lendingPool,
+        balancerVault: executorBalancerVault(profile),
         routers: Object.values(profile.routers).map((r) => r.router),
         wrappedNative: profile.tokens.WETH,
         amount: options.amounts.at(-1),

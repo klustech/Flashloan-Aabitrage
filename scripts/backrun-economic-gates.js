@@ -1,6 +1,6 @@
 // Economic validation gates (blueprint §6-10) over measured local executions.
 // Inputs are the reports written by backrun:executor-sweep and
-// backrun:executor-batch (Anvil, canonical replay, v4 executor deployed
+// backrun:executor-batch (Anvil, canonical replay, v5 executor deployed
 // locally). Output: runtime/backrun/validation/<gate>.json bound to the
 // evidence manifest. Usage: node scripts/backrun-economic-gates.js [replay|size|gas|builder|liquidity|parity|all]
 const fs = require("fs");

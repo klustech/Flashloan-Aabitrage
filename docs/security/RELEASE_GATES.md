@@ -19,7 +19,7 @@ upload and Solhint style lint, which have no security role.
 Deployment and LIVE are different gates:
 
 - **Deploy** requires the source commit to equal the validated commit, CI and
-  security green, executor v4 and local validation current.
+  security green, executor v5 and local validation current.
 - **LIVE trading** additionally requires the historical benchmark, PAPER
   evidence, risk approval and the commissioning report
   ([LIVE_READINESS.md](../commissioning/LIVE_READINESS.md)).

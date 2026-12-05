@@ -45,7 +45,7 @@ const ACCEPTANCE = [
   {
     id: "canonical-replay",
     evidence: "canonical-replay",
-    title: "Canonical same-block replay with executor v4",
+    title: `Canonical same-block replay with executor v${EXECUTOR_VERSION}`,
   },
   {
     id: "size-sweep",

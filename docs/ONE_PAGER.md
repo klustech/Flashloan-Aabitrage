@@ -10,7 +10,7 @@ An automated Aave V2 flash-loan executor that:
 
 - Instantly borrows ERC-20 tokens
 - Performs multi-hop swaps; the executor supports Uniswap V2/V3, SushiSwap, PancakeSwap V3, Balancer and Curve routers, each approved by governance
-- Is profit-or-revert on-chain: a trade reverts unless it nets at least the borrowed amount + Aave premium + minimum profit (any loss reverts the whole transaction)
+- Is profit-or-revert on-chain: a trade reverts unless it nets at least the borrowed amount + flash-loan fee (Aave premium or Balancer Vault fee) + minimum profit (any loss reverts the whole transaction)
 - Submits via Flashbots / private relays by default to avoid front-running
 
 ## 3. Key Metrics

@@ -3,6 +3,7 @@ const { ethers } = require("hardhat");
 const fs = require("fs");
 const { productionProfile } = require("../server/config/productionProfile");
 const { EXECUTOR_VERSION } = require("../server/config/executorVersion");
+const { executorBalancerVault } = require("../server/flashloan/sources");
 
 // Authority layout:
 //   GOVERNANCE_ADDRESS (multisig) -> sole proposer/executor of ArbitrageTimelock
@@ -58,6 +59,13 @@ async function main() {
     )) === "0x"
   )
     throw new Error("Aave V2 provider not deployed");
+  // The executor fixes its Balancer Vault at deployment; zero disables Balancer flash loans.
+  const balancerVault = ethers.utils.getAddress(executorBalancerVault(profile));
+  if (
+    balancerVault !== ethers.constants.AddressZero &&
+    (await ethers.provider.getCode(balancerVault)) === "0x"
+  )
+    throw new Error("Balancer Vault not deployed");
   const routers = [
     ...new Set(
       Object.values(profile.routers).map((r) =>
@@ -91,7 +99,8 @@ async function main() {
     recipient,
     timelock.address,
     operator,
-    routers
+    routers,
+    balancerVault
   );
   await contract.deployed();
   const code = await ethers.provider.getCode(contract.address);
@@ -105,6 +114,7 @@ async function main() {
     AAVE_LENDING_POOL_ADDRESS_PROVIDER:
       profile.flashloanProvider.addressesProvider,
     AAVE_V2_LENDING_POOL: profile.flashloanProvider.lendingPool,
+    BALANCER_VAULT: balancerVault,
     approvedRouters: routers,
     executorVersion: EXECUTOR_VERSION,
     validatedCommit: validation.report.gitCommit,

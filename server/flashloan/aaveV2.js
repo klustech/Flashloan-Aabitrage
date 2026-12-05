@@ -28,12 +28,16 @@ class AaveV2 {
       this.provider
     ).balanceOf(reserve.aTokenAddress, { blockTag });
     return {
+      source: "aave",
       premiumBps: Number(premiumBps),
       availableLiquidity: bn(liquidity),
       aTokenAddress: reserve.aTokenAddress,
     };
   }
-  fee(amount, premiumBps) {
+  // Accepts terms or their premium in basis points.
+  fee(amount, terms) {
+    const premiumBps =
+      typeof terms === "object" && terms !== null ? terms.premiumBps : terms;
     return bn(amount).mul(premiumBps).add(5000).div(10000);
   }
 }

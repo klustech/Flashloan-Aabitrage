@@ -142,12 +142,15 @@ does. PAPER never sends a bundle, so `RELAY_AUTH_PRIVATE_KEY` is needed only for
 LIVE.
 
 Edit the HTTP/WS RPC, PostgreSQL, API credential and verified executor identities.
-The deployment used for backrunning must expose executorVersion 4 (see
+The deployment used for backrunning must expose executorVersion 5 (see
 [EXECUTOR_GOVERNANCE.md](security/EXECUTOR_GOVERNANCE.md)); proofs and evidence from older
 executors are rejected. CAPITAL
 requires real tokens already held by that executor. No token balances are
 fabricated by the predictor or benchmark. Aave must be economically viable for
-FLASH_LOAN; having liquidity alone is insufficient.
+FLASH_LOAN; having liquidity alone is insufficient. Backrun FLASH_LOAN funding
+borrows from Aave V2 only; the Balancer Vault source that executor v5 adds is
+used by the post-block scanner (see
+[PRODUCTION_COMPLETION.md](PRODUCTION_COMPLETION.md#flash-loan-sources)).
 
 Then load the file without printing credentials:
 

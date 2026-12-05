@@ -82,7 +82,7 @@ failed call.
 - profitable opportunities observed, including CAPITAL economics
   (FLASH_LOAN reported where available);
 - p95 decision latency ≤ `BACKRUN_LATENCY_BUDGET_MS`;
-- executor v4.
+- executor v5.
 
 ## Rejection taxonomy
 

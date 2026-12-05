@@ -6,6 +6,8 @@ import {MockERC20} from "../../contracts/mocks/MockERC20.sol";
 import {MockLendingPool} from "../../contracts/mocks/MockLendingPool.sol";
 import {MockProvider} from "../../contracts/mocks/MockProvider.sol";
 import {MockUniswapV2Router} from "../../contracts/mocks/MockUniswapV2Router.sol";
+import {MockBalancerVault} from "../../contracts/mocks/MockBalancerVault.sol";
+import {MockCurveLegacyPool} from "../../contracts/mocks/MockCurvePool.sol";
 
 /// Minimal Uniswap V3 SwapRouter stand-in. It pays `paid`/1000 of the input,
 /// but reports `reported`/1000, so tests can check that the executor measures
@@ -65,6 +67,8 @@ contract ArbitrageFlashloanFuzz {
     MockUniswapV2Router private routerB;
     MockLendingPool private pool;
     MockV3Router private routerV3;
+    MockBalancerVault private vault;
+    MockCurveLegacyPool private curve;
 
     function setUp() public {
         dai = new MockERC20("Mock DAI", "DAI", 18);
@@ -73,13 +77,21 @@ contract ArbitrageFlashloanFuzz {
         routerB = new MockUniswapV2Router();
         pool = new MockLendingPool(PREMIUM_BPS);
         routerV3 = new MockV3Router();
-        address[] memory routers = new address[](3);
+        vault = new MockBalancerVault();
+        address[] memory coins = new address[](2);
+        coins[0] = address(dai);
+        coins[1] = address(weth);
+        curve = new MockCurveLegacyPool(coins);
+        address[] memory routers = new address[](4);
         routers[0] = address(routerA);
         routers[1] = address(routerB);
         routers[2] = address(routerV3);
+        routers[3] = address(curve);
         // This test contract is the executor (hot signer); ADMIN is governance.
-        arb = new ArbitrageFlashloan(address(new MockProvider(address(pool))), RECIPIENT, ADMIN, address(this), routers);
+        arb = new ArbitrageFlashloan(address(new MockProvider(address(pool))), RECIPIENT, ADMIN, address(this), routers, address(vault));
         dai.mint(address(pool), 1e30);
+        dai.mint(address(vault), 1e30);
+        dai.mint(address(curve), 1e30);
         weth.mint(address(routerA), 1e30);
         dai.mint(address(routerB), 1e30);
         dai.mint(address(routerV3), 1e30);
@@ -237,5 +249,81 @@ contract ArbitrageFlashloanFuzz {
     function test_v3StepWithoutFeeTierIsRejected() public {
         vm.expectRevert(bytes("missing v3 fee"));
         arb.initiateFlashLoan(_v3Route(1e21, 0, 1));
+    }
+
+    // ─── Executor v5: Balancer Vault loans and Curve pools ────────────────────
+
+    /// The Vault's fee, rounded up as Balancer's FixedPoint.mulUp does.
+    function _balancerFee(uint256 amount, uint256 pct) private pure returns (uint256) {
+        uint256 product = amount * pct;
+        return product == 0 ? 0 : ((product - 1) / 1e18) + 1;
+    }
+
+    function testFuzz_balancerLoanSettlesExactProfitOrReverts(
+        uint256 rate,
+        uint256 amount,
+        uint256 minProfit,
+        uint256 pct
+    ) public {
+        rate = _bound(rate, 800, 1300);
+        amount = _bound(amount, 1e6, 1e24);
+        minProfit = _bound(minProfit, 0, amount / 10);
+        pct = _bound(pct, 0, 1e16); // up to 1%
+        routerB.setRate(address(weth), address(dai), rate, 1000);
+        vault.setFlashLoanFeePercentage(pct);
+
+        uint256 finalOut = (amount * rate) / 1000;
+        uint256 debt = amount + _balancerFee(amount, pct);
+        bool profitable = finalOut >= debt + minProfit;
+        uint256 vaultBefore = dai.balanceOf(address(vault));
+
+        try arb.initiateBalancerFlashLoan(_route(amount, minProfit)) {
+            require(profitable, "a losing Balancer route settled");
+            require(dai.balanceOf(RECIPIENT) == finalOut - debt, "profit != prediction");
+            require(dai.balanceOf(address(vault)) == vaultBefore + debt - amount, "vault not repaid");
+        } catch {
+            require(!profitable, "a profitable Balancer route reverted");
+            require(dai.balanceOf(RECIPIENT) == 0, "value moved on revert");
+            require(dai.balanceOf(address(vault)) == vaultBefore, "vault balance moved on revert");
+        }
+        require(dai.balanceOf(address(arb)) == 0 && weth.balanceOf(address(arb)) == 0, "executor kept funds");
+    }
+
+    function testFuzz_onlyTheVaultsOwnLoanIsAccepted(address caller, uint256 amount) public {
+        vm.assume(caller != address(vault));
+        amount = _bound(amount, 1, 1e24);
+        address[] memory tokens = new address[](1);
+        uint256[] memory amounts = new uint256[](1);
+        uint256[] memory fees = new uint256[](1);
+        tokens[0] = address(dai);
+        amounts[0] = amount;
+        // Anyone may ask the Vault to lend to the executor; it must refuse.
+        vm.prank(caller);
+        vm.expectRevert(bytes("unexpected callback"));
+        vault.flashLoan(address(arb), tokens, amounts, abi.encode(_route(amount, 0)));
+        vm.prank(caller);
+        vm.expectRevert(bytes("only vault"));
+        arb.receiveFlashLoan(tokens, amounts, fees, abi.encode(_route(amount, 0)));
+    }
+
+    /// Leg B through a pool whose exchange returns nothing, like the 3pool.
+    function testFuzz_curveLegSettlesOnBalanceChange(uint256 rateBps, uint256 amount) public {
+        rateBps = _bound(rateBps, 8000, 13000);
+        amount = _bound(amount, 1e6, 1e24);
+        curve.setRate(1, 0, rateBps);
+        ArbitrageFlashloan.ArbitrageData memory d = _route(amount, 0);
+        d.steps[1] = _step(address(curve), address(weth), address(dai));
+        d.steps[1].dexType = ArbitrageFlashloan.DexType.CURVE;
+        d.steps[1].curveIndexIn = 1;
+        d.steps[1].curveIndexOut = 0;
+
+        uint256 finalOut = (amount * rateBps) / 10000;
+        try arb.initiateBalancerFlashLoan(d) {
+            require(finalOut >= amount, "a losing Curve route settled");
+            require(dai.balanceOf(RECIPIENT) == finalOut - amount, "profit != pool output");
+        } catch {
+            require(finalOut < amount, "a profitable Curve route reverted");
+        }
+        require(weth.balanceOf(address(arb)) == 0, "executor kept the intermediate token");
     }
 }

@@ -6,16 +6,19 @@ const addr = (n) => "0x" + n.toString(16).padStart(40, "0");
 const OPERATOR = addr(1),
   ADMIN = addr(2),
   RECIPIENT = addr(3),
-  ROUTER = addr(4);
+  ROUTER = addr(4),
+  VAULT = addr(7);
 
 function fixture({
-  version = 4,
+  version = 5,
   admin = ADMIN,
   adminCode = "0x60",
   executors = [OPERATOR],
   recipient = RECIPIENT,
   expectedRecipient = recipient,
   approved = [ROUTER],
+  vault = VAULT,
+  sources = ["balancer", "aave"],
 } = {}) {
   const lower = (list) => list.map((a) => a.toLowerCase());
   const contract = {
@@ -28,6 +31,7 @@ function fixture({
     paused: async () => false,
     provider: async () => addr(5),
     lendingPool: async () => addr(6),
+    balancerVault: async () => vault,
   };
   const provider = {
     getNetwork: async () => ({ chainId: 1 }),
@@ -41,6 +45,8 @@ function fixture({
     expectedProfitRecipient: expectedRecipient,
     routers: { uniswap_v2: { router: ROUTER } },
     flashloanProvider: { addressesProvider: addr(5), lendingPool: addr(6) },
+    flashloanSources: sources,
+    balancerVault: VAULT,
   };
   return {
     provider,
@@ -106,7 +112,7 @@ test("readiness accepts only the current executor version, from one shared const
       .passed,
     true
   );
-  for (const old of [2, 3]) {
+  for (const old of [3, 4]) {
     const report = await startupChecks(fixture({ version: old }));
     assert.ok(
       report.errors.some((e) =>
@@ -116,4 +122,19 @@ test("readiness accepts only the current executor version, from one shared const
       )
     );
   }
+});
+
+test("readiness requires the profile Balancer Vault only when Balancer is a flash-loan source", async () => {
+  const balancer = async (opts) =>
+    (await startupChecks(fixture(opts))).checks.find(
+      (c) => c.name === "balancer"
+    );
+  assert.equal((await balancer()).passed, true);
+  // An executor deployed without a Vault cannot borrow from Balancer.
+  const report = await startupChecks(fixture({ vault: "0x" + "0".repeat(40) }));
+  assert.ok(report.errors.some((e) => e.includes("Balancer Vault mismatch")));
+  assert.equal(
+    await balancer({ vault: "0x" + "0".repeat(40), sources: ["aave"] }),
+    undefined
+  );
 });
