@@ -15,6 +15,7 @@ const {
   assertPaperConfiguration,
   assertLiveAllowed,
 } = require("../config/paperPolicy");
+const { borrowSymbols } = require("../config/productionProfile");
 const settingsPersistence = require("../utils/settingsPersistence");
 const fs = require("fs");
 const readline = require("readline");
@@ -1204,6 +1205,33 @@ app.post(
         rangeError.details = { fieldErrors: {}, formErrors: [rangeProblem] };
         rangeError.metricReason = "settings_validation";
         throw rangeError;
+      }
+      // Borrow amounts are in borrow-token units. With several borrow tokens
+      // one number cannot mean the same for DAI and WETH, so the per-token
+      // BORROW_MIN_AMOUNT_<SYMBOL>/BORROW_MAX_AMOUNT_<SYMBOL> limits apply and
+      // these fields cannot be changed here.
+      const fixedFields =
+        borrowSymbols().length > 1
+          ? ["minBorrowAmount", "simulationInputAmount"].filter(
+              (field) =>
+                updates[field] !== undefined &&
+                Number(updates[field]) !== Number(botSettings[field])
+            )
+          : [];
+      if (fixedFields.length) {
+        const message =
+          "With several borrow tokens, borrow amounts are set per token by BORROW_MIN_AMOUNT_<SYMBOL> and BORROW_MAX_AMOUNT_<SYMBOL>";
+        const fixedError = new Error(message);
+        fixedError.statusCode = 400;
+        fixedError.publicMessage = message;
+        fixedError.details = {
+          fieldErrors: Object.fromEntries(
+            fixedFields.map((field) => [field, [message]])
+          ),
+          formErrors: [],
+        };
+        fixedError.metricReason = "settings_validation";
+        throw fixedError;
       }
       if (!savePersistedSettings(nextSettings))
         throw new Error("Settings persistence failed");

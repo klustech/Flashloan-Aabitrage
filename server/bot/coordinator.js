@@ -281,20 +281,36 @@ class Coordinator {
       this.termsCache.set(key, this.flashloan.terms(token, block.number));
     return abortable(this.termsCache.get(key), signal);
   }
+  // The profile's token-denominated limits for one borrow token.
+  limits(token) {
+    const key = address(token);
+    const symbol = this.profile.borrowSymbols.find(
+      (s) => address(this.profile.tokens[s]) === key
+    );
+    const limits = symbol && this.profile.borrowLimits[symbol];
+    if (!limits) throw new Error("Unconfigured borrow token");
+    return limits;
+  }
+  minimumProfit(token) {
+    return this.tokens.parse(token, this.limits(token).minProfit);
+  }
   bounds(route, terms) {
-    const cap = this.tokens.parse(
-        route.borrowToken,
-        this.profile.maxBorrowAmount
-      ),
+    const limits = this.limits(route.borrowToken);
+    // Dashboard borrow amounts are in borrow-token units, so they only have
+    // one meaning when there is one borrow token. With several, the
+    // per-token profile limits apply on their own.
+    const overrides =
+      this.profile.borrowSymbols.length === 1 ? this.overrides : {};
+    const cap = this.tokens.parse(route.borrowToken, limits.maxAmount),
       requested = this.tokens.parse(
         route.borrowToken,
-        this.overrides.maxBorrowAmount ?? this.profile.maxBorrowAmount
+        overrides.maxBorrowAmount ?? limits.maxAmount
       );
     const maximum = requested.lt(cap) ? requested : cap;
     return {
       minInput: this.tokens.parse(
         route.borrowToken,
-        this.overrides.minBorrowAmount ?? this.profile.minBorrowAmount
+        overrides.minBorrowAmount ?? limits.minAmount
       ),
       maxInput: maximum.lt(terms.availableLiquidity)
         ? maximum
@@ -322,10 +338,7 @@ class Coordinator {
       gasCostBorrowToken: gasBorrow,
       builderPaymentNative: builderNative,
       builderPaymentBorrowToken: totalBorrow.sub(gasBorrow),
-      minimumRequiredProfit: this.tokens.parse(
-        quote.route.borrowToken,
-        this.profile.minimumRequiredProfit
-      ),
+      minimumRequiredProfit: this.minimumProfit(quote.route.borrowToken),
     });
   }
   async evaluate(route, amount, terms, block, signal) {
@@ -342,11 +355,7 @@ class Coordinator {
       this.converter(route.borrowToken).toNative(gross, block.number),
       signal
     );
-    if (
-      gross.lte(
-        this.tokens.parse(route.borrowToken, this.profile.minimumRequiredProfit)
-      )
-    )
+    if (gross.lte(this.minimumProfit(route.borrowToken)))
       throw new Error("Not profitable after premium");
     // Screening/sizing gas is provisional. The selected route must still pass
     // full executor calls, a measured gas estimate and net checks in prepare.
@@ -386,7 +395,7 @@ class Coordinator {
     );
     const preliminary = this.quoter.buildData(
       quote,
-      this.tokens.parse(route.borrowToken, this.profile.minimumRequiredProfit),
+      this.minimumProfit(route.borrowToken),
       Math.min(
         this.overrides.slippageBps ?? this.profile.slippageBps,
         this.profile.slippageBps

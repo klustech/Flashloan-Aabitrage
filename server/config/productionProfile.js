@@ -10,6 +10,45 @@ function optionalPositiveDecimal(value, name) {
     throw new Error(`${name} must be a positive decimal`);
   return text;
 }
+function borrowSymbols(env = process.env) {
+  return (env.BORROW_TOKENS || "DAI")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+// Token-denominated arbitrage limits for each borrow token. A single borrow
+// token keeps the original global settings, so existing profiles resolve
+// exactly as before. With several borrow tokens a global amount cannot mean
+// the same thing for DAI and WETH, so every token needs its own explicit
+// BORROW_MIN_PROFIT_<SYMBOL>, BORROW_MIN_AMOUNT_<SYMBOL> and
+// BORROW_MAX_AMOUNT_<SYMBOL>.
+function borrowLimits(symbols, env) {
+  const single = symbols.length === 1;
+  const limit = (symbol, name, legacy) => {
+    const key = `BORROW_${name}_${symbol}`;
+    const value = optionalPositiveDecimal(env[key], key);
+    if (value || single) return value || legacy;
+    throw new Error(`${key} required when BORROW_TOKENS lists several tokens`);
+  };
+  return Object.fromEntries(
+    symbols.map((symbol) => [
+      symbol,
+      {
+        minProfit: limit(
+          symbol,
+          "MIN_PROFIT",
+          env.MIN_PROFIT_TOKEN || env.MIN_PROFIT_DAI || "1"
+        ),
+        minAmount: limit(symbol, "MIN_AMOUNT", env.MIN_BORROW_AMOUNT || "1"),
+        maxAmount: limit(
+          symbol,
+          "MAX_AMOUNT",
+          env.MAX_BORROW_AMOUNT || "50000"
+        ),
+      },
+    ])
+  );
+}
 function productionProfile(env = process.env) {
   assertPaperConfiguration(env);
   const network = getNetworkConfig("ethereum");
@@ -76,7 +115,7 @@ function productionProfile(env = process.env) {
     tokenSymbols: (env.SCAN_TOKENS || "DAI,WETH,USDC,USDT,WBTC")
       .split(",")
       .map((s) => s.trim()),
-    borrowSymbols: (env.BORROW_TOKENS || "DAI").split(",").map((s) => s.trim()),
+    borrowSymbols: borrowSymbols(env),
     flashloanProvider: {
       protocol: "aave",
       version: 2,
@@ -91,9 +130,6 @@ function productionProfile(env = process.env) {
     expectedAdmin: env.EXPECTED_ADMIN,
     expectedProfitRecipient: env.EXPECTED_PROFIT_RECIPIENT,
     expectedContractCodeHash: env.EXPECTED_CONTRACT_CODE_HASH,
-    maxBorrowAmount: env.MAX_BORROW_AMOUNT || "50000",
-    minBorrowAmount: env.MIN_BORROW_AMOUNT || "1",
-    minimumRequiredProfit: env.MIN_PROFIT_TOKEN || env.MIN_PROFIT_DAI || "1",
     maxGasUnits: integer(
       env.MAX_SINGLE_TRADE_GAS || 1500000,
       "MAX_SINGLE_TRADE_GAS",
@@ -279,6 +315,11 @@ function productionProfile(env = process.env) {
     )
   )
     throw new Error("BACKRUN_ENABLED must be true or false");
+  if (
+    !profile.borrowSymbols.length ||
+    new Set(profile.borrowSymbols).size !== profile.borrowSymbols.length
+  )
+    throw new Error("Distinct borrow tokens required");
   for (const symbol of [
     ...profile.tokenSymbols,
     ...profile.borrowSymbols,
@@ -331,6 +372,10 @@ function productionProfile(env = process.env) {
       profile.backrun.forkRpcUrl
     );
   }
+  profile.borrowLimits = borrowLimits(profile.borrowSymbols, env);
+  for (const [symbol, l] of Object.entries(profile.borrowLimits))
+    if (Number(l.minAmount) > Number(l.maxAmount))
+      throw new Error(`Borrow minimum exceeds maximum for ${symbol}`);
   for (const url of profile.relays)
     if (new URL(url).protocol !== "https:")
       throw new Error("Private relay must use HTTPS");
@@ -339,4 +384,4 @@ function productionProfile(env = process.env) {
   );
   return Object.freeze(profile);
 }
-module.exports = { productionProfile };
+module.exports = { productionProfile, borrowSymbols };

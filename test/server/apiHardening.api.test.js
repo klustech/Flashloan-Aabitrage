@@ -58,6 +58,31 @@ describe("API hardening", () => {
     }
   });
 
+  it("with several borrow tokens, refuses one token-unit borrow amount for all of them", async () => {
+    const saved = process.env.BORROW_TOKENS;
+    try {
+      process.env.BORROW_TOKENS = "DAI,WETH,USDC";
+      const current = (await get("/api/settings")).body;
+      const settings = current.settings || current;
+      const changed = await post("/api/settings", {
+        minBorrowAmount: settings.minBorrowAmount + 1,
+      });
+      expect(changed.status).to.equal(400);
+      expect(changed.body.error).to.match(/BORROW_MIN_AMOUNT_<SYMBOL>/);
+      expect(changed.body.details.fieldErrors).to.have.keys("minBorrowAmount");
+      // Saving the dashboard form unchanged (it sends every field) still works.
+      const unchanged = await post("/api/settings", {
+        minBorrowAmount: settings.minBorrowAmount,
+        simulationInputAmount: settings.simulationInputAmount,
+        gasPriceCeiling: settings.gasPriceCeiling,
+      });
+      expect(unchanged.status).to.equal(200);
+    } finally {
+      if (saved === undefined) delete process.env.BORROW_TOKENS;
+      else process.env.BORROW_TOKENS = saved;
+    }
+  });
+
   it("accepts only bounded monitoring fields on the Connext config route", async () => {
     for (const body of [
       { monitoringIntervalMs: 0 },

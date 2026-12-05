@@ -285,7 +285,11 @@ test("sizing uses executable quotes without full transaction calls", async () =>
   let quoted = 0;
   Object.assign(c, {
     profile: {
-      minimumRequiredProfit: "1",
+      borrowSymbols: ["DAI"],
+      tokens: { DAI: A },
+      borrowLimits: {
+        DAI: { minProfit: "1", minAmount: "1", maxAmount: "100" },
+      },
       maxGasUnits: 1500000,
       maxBuilderShareBps: 1500,
     },
@@ -348,14 +352,17 @@ test("selected route must pass measured executor gas, full calls and actual net 
       profile: {
         chainId: 1,
         maxRouteHops: 3,
-        minimumRequiredProfit: "1",
+        borrowSymbols: ["DAI"],
+        borrowLimits: {
+          DAI: { minProfit: "1", minAmount: "1", maxAmount: "100" },
+        },
         slippageBps: 30,
         maxGasUnits: 1500000,
         maxBuilderShareBps: 1500,
         gasCeilingGwei: "50",
         maxQuoteAgeMs: 10000,
         maxPoolStateAgeMs: 10000,
-        tokens: { WETH: B },
+        tokens: { DAI: A, WETH: B },
       },
       tokens: f.tokens,
       flashloan: { fee: () => bn(1) },

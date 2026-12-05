@@ -331,9 +331,11 @@ test("PAPER coordinator path never reaches signer or private submission", async 
     overrides: {},
     profile: {
       maxCandidates: 1,
-      minimumRequiredProfit: "1",
-      minBorrowAmount: "1",
-      maxBorrowAmount: "100",
+      borrowSymbols: ["DAI"],
+      tokens: { DAI: A },
+      borrowLimits: {
+        DAI: { minProfit: "1", minAmount: "1", maxAmount: "100" },
+      },
     },
     tokens: { parse: (_t, v) => bn(v) },
     flashloan: {
