@@ -5,13 +5,20 @@ info:
     REST API for controlling and monitoring the Flashloan Arbitrage Bot.
 
     ## Authentication
-    All endpoints require the `x-api-key` header when `API_KEY` is set in the environment.
+    Every endpoint except `/healthz`, `/health` and `/metrics` requires the
+    `x-api-key` header. The server fails closed: without `API_KEY` configured,
+    those requests are refused. The dashboard proxy adds the key; browsers
+    never hold it (see docs/UI_WORKSPACE.md).
 
     ## Rate Limiting
-    The API is rate-limited to 30 requests per 5 minutes per IP address.
+    Per IP over 5 minutes: 600 reads, and 30 each for settings changes,
+    trading-mode changes and other mutations. `POST /api/trading/pause` and
+    `POST /api/stop-bot` are never rate-limited, so trading can always be
+    stopped.
 
     ## WebSocket
     Real-time updates are available via WebSocket at `ws://localhost:3001/ws`
+    (the same `x-api-key` header is required on the upgrade request).
   version: 1.0.0
   contact:
     name: Development Team
@@ -23,6 +30,10 @@ servers:
     description: Alternative port
 
 tags:
+  - name: Trading
+    description: Trading-mode state machine (STOPPED, PAPER, PAUSED, LIVE), readiness, loss limits and the execution ledger
+  - name: Backrun
+    description: Transaction-triggered backrun service
   - name: Health
     description: Health check and status endpoints
   - name: Bot Control
@@ -70,6 +81,363 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BotStatus"
+
+  /api/trading:
+    get:
+      summary: Coordinator status
+      description: Trading state, scanner, backrun, readiness, relays, safety counters, profile, ledger summary and the 100 most recent executions.
+      tags: [Trading]
+      responses:
+        "200":
+          description: Coordinator status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  trading:
+                    $ref: "#/components/schemas/TradingState"
+                  summary:
+                    type: object
+                  executions:
+                    type: array
+                    items:
+                      type: object
+        "503":
+          description: Coordinator unavailable; the state machine snapshot is still returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  trading:
+                    $ref: "#/components/schemas/TradingState"
+
+  /api/trading/paper:
+    post:
+      summary: Run in PAPER mode
+      description: Simulate and record trades without signing. Also leaves PAUSED.
+      tags: [Trading]
+      responses:
+        "200":
+          description: New trading state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradingResponse"
+
+  /api/trading/pause:
+    post:
+      summary: Pause trading
+      description: Emergency stop. Invalidates any in-flight signing revision. Never rate-limited, and allowed for dashboard users without the admin role.
+      tags: [Trading]
+      responses:
+        "200":
+          description: New trading state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradingResponse"
+
+  /api/trading/arm:
+    post:
+      summary: Arm LIVE
+      description: From PAPER only, and only when readiness passes. LIVE must then be started within 60 seconds. Refused under PAPER_ONLY.
+      tags: [Trading]
+      responses:
+        "200":
+          description: LIVE_ARMED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradingResponse"
+        "409":
+          description: Refused (PAPER_ONLY, not in PAPER, or readiness errors)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/trading/live:
+    post:
+      summary: Start LIVE
+      description: From LIVE_ARMED before the arm expires; an expired arm returns to PAPER. Starts a fresh consecutive-loss count.
+      tags: [Trading]
+      responses:
+        "200":
+          description: LIVE_RUNNING
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradingResponse"
+        "409":
+          description: Refused (PAPER_ONLY or arm expired)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/trading/readiness:
+    get:
+      summary: LIVE readiness checks
+      description: Chain, contract, commissioning evidence, relay identity, persistence and pending-submission checks that arming requires.
+      tags: [Trading]
+      responses:
+        "200":
+          description: Readiness result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ready:
+                    type: boolean
+                  errors:
+                    type: array
+                    items:
+                      type: string
+        "503":
+          description: Readiness could not be evaluated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ready:
+                    type: boolean
+                    enum: [false]
+                  errors:
+                    type: array
+                    items:
+                      type: string
+
+  /api/trading/paper-health:
+    get:
+      summary: PAPER run health
+      description: Persistence and mainnet connectivity for an unattended PAPER burn-in.
+      tags: [Trading]
+      responses:
+        "200":
+          description: Health report
+          content:
+            application/json:
+              schema:
+                type: object
+        "503":
+          description: Persistence or mainnet health check failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/executions:
+    get:
+      summary: Execution ledger
+      description: The 100 most recent execution records and the ledger summary (per-token expected PAPER and realized LIVE results, prediction accuracy, rejection reasons, pending count).
+      tags: [Trading]
+      responses:
+        "200":
+          description: Executions and summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  executions:
+                    type: array
+                    items:
+                      type: object
+                  summary:
+                    type: object
+        "503":
+          description: Coordinator unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/backrun/status:
+    get:
+      summary: Backrun service status
+      tags: [Backrun]
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                type: object
+        "503":
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/backrun/{view}:
+    get:
+      summary: Recent backrun records
+      description: The 100 most recent backrun records, all of them (recent-triggers) or only those with a candidate or a simulation.
+      tags: [Backrun]
+      parameters:
+        - name: view
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [recent-triggers, candidates, simulations]
+      responses:
+        "200":
+          description: Records
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  records:
+                    type: array
+                    items:
+                      type: object
+        "503":
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/backrun/benchmark:
+    get:
+      summary: Latest latency benchmark
+      tags: [Backrun]
+      responses:
+        "200":
+          description: Benchmark file contents, or null if none has been written
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  benchmark:
+                    type: object
+                    nullable: true
+
+  /api/backrun/triggers:
+    post:
+      summary: Feed a trigger transaction (custom order-flow source)
+      description: Only when BACKRUN_ORDERFLOW_SOURCE=custom is running. The raw transaction must hash to the given hash.
+      tags: [Backrun]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [hash, rawTx]
+              properties:
+                hash:
+                  type: string
+                rawTx:
+                  type: string
+      responses:
+        "202":
+          description: Accepted
+        "400":
+          description: Invalid trigger
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Custom order-flow source not running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/connection-status:
+    get:
+      summary: Price-ingestion connection health
+      tags: [Health]
+      responses:
+        "200":
+          description: Connection and subscription status
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/tier1/status:
+    get:
+      summary: Optional feature flags
+      tags: [Health]
+      responses:
+        "200":
+          description: Feature flags
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  features:
+                    type: object
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /api/tier1/pause-trading:
+    post:
+      summary: Pause trading (alias of /api/trading/pause)
+      tags: [Trading]
+      responses:
+        "200":
+          description: Paused
+
+  /api/tier1/resume-trading:
+    post:
+      summary: Resume in PAPER
+      description: Leaves PAUSED for PAPER. LIVE needs a fresh arm.
+      tags: [Trading]
+      responses:
+        "200":
+          description: Resumed in PAPER
+
+  /api/tier1/force-resume-trading:
+    post:
+      summary: Resume in PAPER (same as resume-trading)
+      tags: [Trading]
+      responses:
+        "200":
+          description: Resumed in PAPER
+
+  /api/tier1/relay-stats:
+    get:
+      summary: Relay statistics
+      tags: [Metrics]
+      responses:
+        "200":
+          description: Per-relay statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  relays:
+                    type: object
+
+  /api/tier1/graph-stats:
+    get:
+      summary: Incremental pool graph statistics
+      tags: [Metrics]
+      responses:
+        "200":
+          description: Graph statistics
+          content:
+            application/json:
+              schema:
+                type: object
 
   /api/start-bot:
     post:
@@ -329,34 +697,22 @@ paths:
 
   /api/circuit-breaker:
     get:
-      summary: Get circuit breaker state
-      description: Returns the current circuit breaker status
-      tags: [Bot Control]
+      summary: LIVE loss limits
+      description: |
+        The loss limits both execution engines enforce before signing, derived
+        from the execution ledger: realized LIVE loss over 24 hours against
+        MAX_DAILY_LOSS_ETH, and consecutive losing LIVE settlements since LIVE
+        was last started against MAX_CONSECUTIVE_LOSSES. Reaching the streak
+        limit pauses trading; resuming and re-arming LIVE starts a fresh count.
+        There is no reset endpoint.
+      tags: [Trading]
       responses:
         "200":
-          description: Circuit breaker state
+          description: Loss-limit state
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/CircuitBreakerState"
-
-  /api/circuit-breaker/reset:
-    post:
-      summary: Reset circuit breaker
-      description: Resets the circuit breaker to closed state
-      tags: [Bot Control]
-      responses:
-        "200":
-          description: Circuit breaker reset
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                  state:
-                    $ref: "#/components/schemas/CircuitBreakerState"
 
   /api/rl/reset:
     post:
@@ -506,6 +862,44 @@ paths:
                     type: boolean
                   interval:
                     type: integer
+
+  /api/connext/monitoring/config:
+    post:
+      summary: Update Connext transfer monitoring
+      tags: [Connext]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                monitoringEnabled:
+                  type: boolean
+                monitoringIntervalMs:
+                  type: integer
+                  minimum: 10000
+                  maximum: 3600000
+                stuckTransferThresholdMs:
+                  type: integer
+                  minimum: 60000
+                  maximum: 86400000
+                alertOnCompletion:
+                  type: boolean
+                alertOnFailure:
+                  type: boolean
+                alertOnStuck:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated configuration
+        "400":
+          description: Invalid configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /api/connext/monitoring/start:
     post:
@@ -1068,22 +1462,74 @@ components:
 
     CircuitBreakerState:
       type: object
+      required:
+        [
+          state,
+          canTrade,
+          consecutiveLosses,
+          maxConsecutiveLosses,
+          dailyLossNative,
+          maxDailyLossNative,
+        ]
       properties:
         state:
           type: string
-          enum: [CLOSED, OPEN, HALF_OPEN]
-        consecutiveFailures:
-          type: integer
-        dailyLoss:
-          type: number
-        lastFailureAt:
-          type: integer
+          enum: [OK, TRIPPED, UNKNOWN]
+          description: UNKNOWN only in /api/bot-status, when the coordinator cannot be built
+        canTrade:
+          type: boolean
+        reason:
+          type: string
           nullable: true
-        lastSuccessAt:
+          example: Consecutive loss limit reached
+        consecutiveLosses:
           type: integer
+        maxConsecutiveLosses:
+          type: integer
+        dailyLossNative:
+          type: string
+          description: Realized LIVE loss over the last 24 hours, in ETH
+          example: "0.0"
+        maxDailyLossNative:
+          type: string
+          example: "0.02"
+
+    TradingState:
+      type: object
+      properties:
+        paperOnly:
+          type: boolean
+        state:
+          type: string
+          enum: [STOPPED, PAPER, PAUSED, LIVE_ARMED, LIVE_RUNNING]
+        mode:
+          type: string
+          enum: [STOPPED, PAPER, PAUSED, LIVE]
+        armed:
+          type: boolean
+        revision:
+          type: integer
+        reason:
+          type: string
           nullable: true
-        recoveryAttempts:
+        armedUntil:
           type: integer
+          description: Epoch ms; LIVE must be started before this
+        liveSince:
+          type: integer
+          description: Epoch ms when LIVE_RUNNING was last entered (0 if never)
+
+    TradingResponse:
+      type: object
+      properties:
+        trading:
+          $ref: "#/components/schemas/TradingState"
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
 
     ConnextStatus:
       type: object
