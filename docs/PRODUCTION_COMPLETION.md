@@ -120,6 +120,42 @@ must match the profile: `deploy:production` passes the Vault only when
 executor's `balancerVault()` differs. Backrun FLASH_LOAN funding still borrows
 from Aave only.
 
+## Curve 3pool
+
+With `SCAN_CURVE_3POOL=true` (the default) the scanner prices the Curve
+DAI/USDC/USDT 3pool (`CURVE_3POOL`, default
+`0xbEbc44782C7dB0a1A60Cb6fe97d0b483032FF1C7`) beside the V2 and V3 venues.
+
+- **One view per pair.** The registry holds pairs, so the pool appears once for
+  each pair of its coins that the profile scans (DAI/USDC, DAI/USDT and
+  USDC/USDT with the templates' tokens). Each view keeps the coin indices of its
+  two tokens. A route never uses the pool twice.
+- **Exact quotes.** A Curve leg is quoted with the pool's own `get_dy` at the
+  scan block, which includes the fee and the current amplification. The
+  executor calls `exchange` with the same coin indices; the pool is its own
+  router.
+- **Scoring and sizing.** A state read takes the view's two coin balances and a
+  `get_dy` probe each way, a millionth of the input coin's balance: four calls
+  per view whenever the pool changes. Candidate scoring uses the probe rate.
+  The sizing seed treats a Curve leg as a constant-product pool at those
+  balances and the probe rate. That understates a StableSwap pool's depth near
+  its peg, so the seed errs small; the exact search that follows corrects it.
+- **Change detection.** `TokenExchange`, the liquidity events and the fee and
+  amplification events mark the pool changed. While the amplification ramps,
+  prices move every block without an event, so a quiet pool keeps its last
+  probe until it next emits an event or periodic discovery reads it again. A
+  lagging probe can mis-rank a candidate. It cannot mis-price a trade, because
+  quotes are exact at the scan block.
+- **Deployment and readiness.** `deploy:production` approves every profile
+  router, so the pool is approved with the others. Readiness checks that the
+  pool has code and that its `coins(i)` are the profile's. An executor without
+  the pool approved fails the router check until the timelock approves it with
+  `setRouter`. Set `SCAN_CURVE_3POOL=false` to scan without the pool.
+- **Backruns.** See [BACKRUN_ENGINE.md](BACKRUN_ENGINE.md): MEV-Share hints that
+  touch the pool are rejected; signed triggers are replayed on the fork.
+
+The setting and the pool address are part of the profile fingerprint.
+
 ## Commissioning gates still require a configured environment
 
 1. Set a real archive-capable `MAINNET_RPC_URL` and fixed `FORK_BLOCK_NUMBER` where a genuine profitable supported route exists. Run `npm run test:fork:proof`. This test discovers real pools, uses real Aave V2 fork state, executes the current contract and proves the recipient's token balance increases. It never mocks DEX state or creates an artificial discrepancy. Failure to find a real profitable route is a failed proof. Its report is `runtime/fork-proof.json`.

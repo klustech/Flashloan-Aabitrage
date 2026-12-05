@@ -1,5 +1,5 @@
 const { randomUUID } = require("crypto");
-const { PoolRegistry } = require("../market/poolRegistry");
+const { PoolRegistry, poolKey } = require("../market/poolRegistry");
 const { createAdapters } = require("../dex");
 const { QuoteEngine } = require("../bot/quoteEngine");
 const { address } = require("../bot/units");
@@ -18,7 +18,14 @@ class StatePredictor {
         ? await this.backend.applyHint(trigger, block, signal)
         : await this.backend.applyTrigger(trigger, block, signal);
       checkSignal(signal);
-      const tracked = new Map(registry.values().map((p) => [p.poolAddress, p]));
+      // A Curve pool is registered once per coin pair, so one address can have
+      // several views; each view reads the state of its own two coins.
+      const tracked = new Map();
+      for (const p of registry.values()) {
+        const a = address(p.poolAddress);
+        if (!tracked.has(a)) tracked.set(a, []);
+        tracked.get(a).push(p);
+      }
       const changedPools = new Set();
       // Raw triggers: actual simulated logs identify every touched tracked pool,
       // including Mint/Burn/Sync. MEV-Share: only pools whose full post-state was
@@ -33,20 +40,18 @@ class StatePredictor {
       if (!changedPools.size)
         throw new Error("simulated_trigger_has_no_tracked_pool_impact");
       const adapters = createAdapters(this.backend.provider, this.profile);
+      const changedViews = [...changedPools].flatMap((p) => tracked.get(p));
       const states = new Map(
         await mapLimit(
-          [...changedPools],
+          changedViews,
           4,
-          async (p) => {
-            const pool = tracked.get(p);
-            return [
-              p,
-              await adapters[pool.dex].getDynamicState(
-                pool,
-                applied.block.number
-              ),
-            ];
-          },
+          async (pool) => [
+            poolKey(pool),
+            await adapters[pool.dex].getDynamicState(
+              pool,
+              applied.block.number
+            ),
+          ],
           signal
         )
       );
@@ -56,7 +61,7 @@ class StatePredictor {
       for (const pool of registry.values())
         overlay.add({
           ...pool,
-          ...states.get(pool.poolAddress),
+          ...states.get(poolKey(pool)),
           stateBlock: block.number,
           stateTimestamp: now,
           predictionContext: id,

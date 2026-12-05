@@ -113,6 +113,20 @@ async function startupChecks({
     });
   for (const [dex, config] of Object.entries(profile.routers))
     await check(dex, async () => {
+      if (config.kind === "curve") {
+        // A Curve pool is its own router; its coins must be the profile's.
+        if ((await provider.getCode(address(config.pool))) === "0x")
+          throw new Error("missing adapter bytecode");
+        const pool = new Contract(
+          address(config.pool),
+          ["function coins(uint256) view returns(address)"],
+          provider
+        );
+        for (let i = 0; i < config.coins.length; i++)
+          if (address(await pool.coins(i)) !== address(config.coins[i]))
+            throw new Error("Curve pool coin mismatch");
+        return;
+      }
       for (const addr of [config.router, config.factory, config.quoter].filter(
         Boolean
       ))

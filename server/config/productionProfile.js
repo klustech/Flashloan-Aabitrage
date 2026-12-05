@@ -121,6 +121,22 @@ function productionProfile(env = process.env) {
       feeTiers: [100, 500, 2500, 10000],
     },
   };
+  // The Curve DAI/USDC/USDT 3pool. It is its own router, so deployment
+  // approves it with the other routers; readiness checks its coins.
+  const curve3pool = String(env.SCAN_CURVE_3POOL || "true").toLowerCase();
+  if (!["true", "false"].includes(curve3pool))
+    throw new Error("SCAN_CURVE_3POOL must be true or false");
+  if (curve3pool === "true") {
+    const pool = address(
+      env.CURVE_3POOL || "0xbEbc44782C7dB0a1A60Cb6fe97d0b483032FF1C7"
+    );
+    routers.curve_3pool = {
+      kind: "curve",
+      router: pool,
+      pool,
+      coins: ["DAI", "USDC", "USDT"].map((s) => address(network.tokens[s])),
+    };
+  }
   const profile = {
     chain: "ethereum",
     chainId: 1,

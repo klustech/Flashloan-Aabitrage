@@ -299,6 +299,47 @@ describe("Executor v5: Balancer flash loans and Curve pools", function () {
       ).to.be.revertedWith("profit<minProfit");
     });
 
+    it("settles the step the scanner's Curve adapter quotes and builds", async () => {
+      const { CurveAdapter } = require("../../server/dex/curve");
+      const { TokenRegistry } = require("../../server/market/tokenRegistry");
+      const {
+        PoolRegistry,
+        edge,
+      } = require("../../server/market/poolRegistry");
+      await legacy.setRate(0, 1, 9990);
+      const tokens = new TokenRegistry(null, 1);
+      tokens.register({ symbol: "A", address: a.address, decimals: 18 });
+      tokens.register({ symbol: "B", address: b.address, decimals: 18 });
+      const adapter = new CurveAdapter(
+        ethers.provider,
+        {
+          kind: "curve",
+          pool: legacy.address,
+          router: legacy.address,
+          coins: [a.address, b.address],
+        },
+        "curve_3pool"
+      );
+      const blockNumber = await ethers.provider.getBlockNumber();
+      const [view] = await adapter.discoverPools(
+        [a.address, b.address],
+        blockNumber
+      );
+      const leg = edge(new PoolRegistry(tokens).add(view), b.address);
+      const quoted = await adapter.quoteExactInput(leg, AMOUNT, blockNumber);
+      expect(quoted).to.equal(AMOUNT.mul(11000).div(10000));
+      const before = await a.balanceOf(executor.address);
+      await arb.initiateBalancerFlashLoan(
+        data({
+          second: legacy.address,
+          secondStep: adapter.buildSwapStep(leg, quoted, 30),
+        })
+      );
+      expect((await a.balanceOf(executor.address)).sub(before)).to.equal(
+        quoted.sub(AMOUNT)
+      );
+    });
+
     it("refuses a pool governance has not approved and a call to an address with no code", async () => {
       const unapproved = await (
         await ethers.getContractFactory("MockCurveLegacyPool")

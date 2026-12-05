@@ -44,6 +44,11 @@ function parsePoolEffects(logs, registry) {
       continue;
     }
     if (!pool) continue;
+    // A Curve pool's state (balances, stored admin fees, a ramping A) cannot be
+    // written into the fork from its logs. A hint that moves a tracked Curve
+    // pool is rejected rather than predicted on that pool's stale state.
+    if (pool.protocolVersion === "curve")
+      throw hintError("mev_share_curve_pool_touched");
     const topic = String(log.topics?.[0] || "").toLowerCase();
     if (!log.data || log.data === "0x")
       throw hintError("mev_share_log_data_withheld");

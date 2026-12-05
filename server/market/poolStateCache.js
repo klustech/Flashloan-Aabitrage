@@ -17,7 +17,23 @@ const POOL_TOPICS = [
   "Swap(address,address,int256,int256,uint160,uint128,int24,uint128,uint128)", // Pancake V3
   "Mint(address,address,int24,int24,uint128,uint256,uint256)",
   "Burn(address,int24,int24,uint128,uint256,uint256)",
+  // Curve 3pool: swaps, liquidity changes and fee changes. During an A ramp
+  // the price moves without an event; quotes stay exact (get_dy at the block)
+  // and only the marginal score of a quiet pool can lag.
+  "TokenExchange(address,int128,uint256,int128,uint256)",
+  "AddLiquidity(address,uint256[3],uint256[3],uint256,uint256)",
+  "RemoveLiquidity(address,uint256[3],uint256[3],uint256)",
+  "RemoveLiquidityOne(address,uint256,uint256)",
+  "RemoveLiquidityImbalance(address,uint256[3],uint256[3],uint256,uint256)",
+  "NewFee(uint256,uint256)",
+  "RampA(uint256,uint256,uint256,uint256)",
+  "StopRampA(uint256,uint256)",
 ].map(utils.id);
+// Factories announce new V2/V3 pools; a Curve pool is configured, not discovered.
+const factoriesOf = (routers) =>
+  Object.values(routers)
+    .filter((c) => c.factory)
+    .map((c) => address(c.factory));
 
 // Persist topology only. Restarted processes always verify metadata and read
 // fresh on-chain state before any candidate can use a saved pool.
@@ -95,7 +111,9 @@ class PoolStateCache {
         if (
           !config ||
           address(pool.router) !== address(config.router) ||
-          address(pool.factory) !== address(config.factory)
+          (config.factory
+            ? address(pool.factory) !== address(config.factory)
+            : pool.factory !== undefined)
         )
           return null;
         if (
@@ -131,6 +149,8 @@ class PoolStateCache {
             "protocolVersion",
             "feeTier",
             "feeBps",
+            "coinIndex0",
+            "coinIndex1",
           ]
             .filter((key) => p[key] !== undefined)
             .map((key) => [key, p[key]])
@@ -213,7 +233,7 @@ class PoolStateCache {
         // the discovery epoch of a persisted topology.
         try {
           const logs = await this.logs(
-            Object.values(this.profile.routers).map((c) => c.factory),
+            factoriesOf(this.profile.routers),
             this.loadedDiscoveryBlock + 1,
             block.number,
             signal,
@@ -243,9 +263,7 @@ class PoolStateCache {
       registry = new PoolRegistry(this.tokens);
       for (const pool of this.registry.values()) registry.add(pool);
       if (!fullRefresh) {
-        const factories = new Set(
-          Object.values(this.profile.routers).map((c) => address(c.factory))
-        );
+        const factories = new Set(factoriesOf(this.profile.routers));
         const addresses = [
           ...new Set([
             ...registry.values().map((p) => p.poolAddress),

@@ -30,6 +30,13 @@ test("arbitrage templates scan DAI, WETH and USDC with per-token limits", () => 
       "0xba12222222228d8ba445958a75a0704d566bf2c8",
       file
     );
+    const curve = profile.routers.curve_3pool;
+    assert.equal(
+      curve.pool,
+      "0xbebc44782c7db0a1a60cb6fe97d0b483032ff1c7",
+      file
+    );
+    assert.equal(curve.router, curve.pool, file);
   }
 });
 

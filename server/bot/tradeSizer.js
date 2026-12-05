@@ -3,6 +3,18 @@ const { findOptimalInput, v3VirtualReserves } = require("../scripts/ammMath");
 const { checkSignal } = require("./asyncControl");
 function sizingSeed(route, upper, premiumBps) {
   const hops = route.legs.map((l) => {
+    // A Curve leg stands in as a constant-product hop at the pool's balances and
+    // its probe rate (fee included). StableSwap is much deeper than that near its
+    // peg, so the seed errs small; the exact search that follows corrects it.
+    if (l.protocolVersion === "curve") {
+      if (!bn(l.probeIn || 0).gt(0) || !bn(l.reserveIn || 0).gt(0))
+        throw new Error("Curve leg without state");
+      return {
+        reserveIn: bn(l.reserveIn),
+        reserveOut: bn(l.reserveIn).mul(l.probeOut).div(l.probeIn),
+        feeBps: 0,
+      };
+    }
     if (l.protocolVersion === 2)
       return {
         reserveIn: l.reserveIn,

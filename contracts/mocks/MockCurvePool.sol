@@ -17,6 +17,10 @@ contract MockCurvePool {
         rateBps[i][j] = bps;
     }
 
+    function balances(uint256 i) external view returns (uint256) {
+        return IERC20(coins[i]).balanceOf(address(this));
+    }
+
     function get_dy(int128 i, int128 j, uint256 dx) public view returns (uint256) {
         return (dx * rateBps[i][j]) / 10000;
     }
@@ -50,6 +54,10 @@ contract MockCurveLegacyPool {
 
     function get_dy(int128 i, int128 j, uint256 dx) public view returns (uint256) {
         return pricing.get_dy(i, j, dx);
+    }
+
+    function balances(uint256 i) external view returns (uint256) {
+        return IERC20(coins[i]).balanceOf(address(this));
     }
 
     function exchange(int128 i, int128 j, uint256 dx, uint256 min_dy) external {

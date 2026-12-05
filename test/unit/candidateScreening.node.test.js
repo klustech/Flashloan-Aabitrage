@@ -375,7 +375,8 @@ test("real ethers v5 filters support incremental logs through FallbackProvider w
   assert.equal(cache.stats.reusedPools, 2);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].address, undefined);
-  assert.equal(sent[0].topics[0].length, 8);
+  // Six V2/V3 pool events, eight Curve pool events and two factory events.
+  assert.equal(sent[0].topics[0].length, 16);
   rpc.removeAllListeners();
   provider.removeAllListeners();
 });

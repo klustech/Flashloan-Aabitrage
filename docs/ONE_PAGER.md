@@ -6,10 +6,10 @@ Decentralised exchanges often exhibit fleeting price discrepancies across liquid
 
 ## 2. Solution
 
-An automated Aave V2 flash-loan executor that:
+An automated flash-loan executor that:
 
-- Instantly borrows ERC-20 tokens
-- Performs multi-hop swaps; the executor supports Uniswap V2/V3, SushiSwap, PancakeSwap V3, Balancer and Curve routers, each approved by governance
+- Instantly borrows ERC-20 tokens from the Balancer V2 Vault or Aave V2, whichever lends the trade size for less
+- Performs multi-hop swaps; the executor supports Uniswap V2/V3, SushiSwap, PancakeSwap V3, Balancer and Curve routers, each approved by governance. The scanner prices Uniswap V2/V3, SushiSwap, PancakeSwap V3 and the Curve DAI/USDC/USDT 3pool
 - Is profit-or-revert on-chain: a trade reverts unless it nets at least the borrowed amount + flash-loan fee (Aave premium or Balancer Vault fee) + minimum profit (any loss reverts the whole transaction)
 - Submits via Flashbots / private relays by default to avoid front-running
 

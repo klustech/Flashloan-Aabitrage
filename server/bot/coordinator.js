@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const { productionProfile } = require("../config/productionProfile");
 const { EXECUTOR_VERSION } = require("../config/executorVersion");
 const { TokenRegistry } = require("../market/tokenRegistry");
-const { PoolRegistry, edge } = require("../market/poolRegistry");
+const { PoolRegistry, edge, poolKey } = require("../market/poolRegistry");
 const { createProvider, pinnedBlock } = require("../market/marketState");
 const { createAdapters } = require("../dex");
 const { FlashloanSources } = require("../flashloan/sources");
@@ -270,9 +270,7 @@ class Coordinator {
           this.marketCache?.head?.hash === block.hash
             ? this.poolRegistry
                 .values()
-                .find(
-                  (p) => p.poolAddress === leg.poolAddress && p.dex === leg.dex
-                )
+                .find((p) => poolKey(p) === poolKey(leg))
             : null;
         const state =
           cached ||

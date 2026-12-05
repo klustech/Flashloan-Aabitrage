@@ -111,7 +111,8 @@ test("router decoder binds calldata to tracked router/pool and rejects ambiguous
     ]),
   };
   assert.throws(() => decodeRouter(tx, registry), /ambiguous/);
-  registry.pools.delete("1:uniswap_v2:" + Q);
+  for (const [key, pool] of registry.pools)
+    if (pool.poolAddress === Q) registry.pools.delete(key);
   const decoded = decodeRouter(tx, registry);
   assert.equal(decoded[0].poolAddress, P);
   assert.equal(decoded[0].amountIn.toString(), "100");

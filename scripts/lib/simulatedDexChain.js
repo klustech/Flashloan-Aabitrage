@@ -117,6 +117,8 @@ function buildUniverse({ seed = 1, skewBps = 40, env = {} } = {}) {
       const token0 = utils.getAddress(profile.tokens[s0]),
         token1 = utils.getAddress(profile.tokens[s1]);
       for (const [dex, config] of Object.entries(profile.routers)) {
+        // The simulated node answers Uniswap-style venues only.
+        if (config.kind === "curve") continue;
         const tiers = config.feeTiers || [0];
         for (const feeTier of tiers) {
           if (feeTier && random() < 0.4) continue;
@@ -175,6 +177,7 @@ class SimulatedDexChain {
       );
     this.contracts = new Map();
     for (const [dex, config] of Object.entries(this.profile.routers)) {
+      if (config.kind === "curve") continue;
       const v3 = Boolean(config.feeTiers);
       this.contracts.set(utils.getAddress(config.router), {
         kind: v3 ? "v3Router" : "v2Router",

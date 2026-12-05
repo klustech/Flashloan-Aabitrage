@@ -1,7 +1,20 @@
 const { bn } = require("./units");
 const { scanTwoLeg, scanTriangles } = require("../scripts/crossDexScanner");
-const { edge } = require("../market/poolRegistry");
+const { edge, poolKey } = require("../market/poolRegistry");
+// A leg can be priced: reserves for V2, price and liquidity for V3, and for a
+// Curve view balances plus a nonzero get_dy probe in its direction.
+function liquid(l) {
+  if (l.protocolVersion === 3)
+    return bn(l.liquidity).gt(0) && bn(l.sqrtPriceX96).gt(0);
+  const reserves = bn(l.reserveIn ?? 0).gt(0) && bn(l.reserveOut ?? 0).gt(0);
+  return l.protocolVersion === "curve"
+    ? reserves && bn(l.probeIn ?? 0).gt(0) && bn(l.probeOut ?? 0).gt(0)
+    : reserves;
+}
 function marginalRate(leg) {
+  // The probe is a get_dy quote, so it already includes the pool's fee.
+  if (leg.protocolVersion === "curve")
+    return { numerator: bn(leg.probeOut), denominator: bn(leg.probeIn) };
   let numerator, denominator;
   if (leg.protocolVersion === 2) {
     numerator = bn(leg.reserveOut);
@@ -19,13 +32,7 @@ function marginalRate(leg) {
   };
 }
 function discoverCandidates(registry, borrowTokens, block) {
-  const edges = registry
-      .edges()
-      .filter((l) =>
-        l.protocolVersion === 2
-          ? bn(l.reserveIn).gt(0) && bn(l.reserveOut).gt(0)
-          : bn(l.liquidity).gt(0) && bn(l.sqrtPriceX96).gt(0)
-      ),
+  const edges = registry.edges().filter(liquid),
     routes = [
       ...scanTwoLeg(edges, borrowTokens, block),
       ...scanTriangles(edges, borrowTokens, block),
@@ -62,7 +69,7 @@ class CandidateIndex {
   }
   candidates(registry, borrowTokens, block, changedPools, limit) {
     const pools = registry.values(),
-      byAddress = new Map(pools.map((p) => [`${p.dex}:${p.poolAddress}`, p]));
+      byKey = new Map(pools.map((p) => [poolKey(p), p]));
     const topology = JSON.stringify([
       borrowTokens,
       [
@@ -99,7 +106,7 @@ class CandidateIndex {
         for (const id of this.byPool.get(pool) || []) affected.add(id);
     const materialize = (route) => {
       const legs = route.legs.map((l) =>
-        edge(byAddress.get(`${l.dex}:${l.poolAddress}`), l.tokenIn)
+        edge(byKey.get(poolKey(l)), l.tokenIn)
       );
       return {
         ...route,
@@ -113,21 +120,17 @@ class CandidateIndex {
       const route = materialize(this.routes.get(id));
       let n = bn(1),
         d = bn(1),
-        liquid = true;
+        priced = true;
       for (const leg of route.legs) {
-        if (
-          leg.protocolVersion === 2
-            ? bn(leg.reserveIn).lte(0) || bn(leg.reserveOut).lte(0)
-            : bn(leg.liquidity).lte(0) || bn(leg.sqrtPriceX96).lte(0)
-        ) {
-          liquid = false;
+        if (!liquid(leg)) {
+          priced = false;
           break;
         }
         const r = marginalRate(leg);
         n = n.mul(r.numerator);
         d = d.mul(r.denominator);
       }
-      this.scores.set(id, liquid ? n.mul(1000000).div(d).sub(1000000) : bn(0));
+      this.scores.set(id, priced ? n.mul(1000000).div(d).sub(1000000) : bn(0));
     }
     this.affected = affected;
     this.stats.repriced = affected.size;

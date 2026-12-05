@@ -40,6 +40,12 @@ whose balance slot cannot be confirmed rejects the hint. Pool token balances mov
 with the derived state so the backrun's own swap accounting matches. Untracked
 pools are never on a route.
 
+A tracked Curve pool cannot be rebuilt from its logs: its balances net of stored
+admin fees and a ramping amplification are not in them. A hint whose logs touch
+one is rejected as `mev_share_curve_pool_touched`. A signed trigger that touches
+one is mined on the fork, and every Curve view of the pool (one per coin pair)
+re-reads its own two coins there.
+
 The derived state is exact only if the trigger executes against the same parent
 state the matchmaker saw. If it doesn't, the executor's on-chain profit floor
 (`minProfit` including the gas budget) reverts the backrun, and `canRevert:false`
