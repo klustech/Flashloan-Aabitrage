@@ -1,0 +1,54 @@
+{
+  "id": "measure-2026-12",
+  "rule": "Five benchmark windows of 20 blocks, starting at block 26,200,000 and every 50,000 blocks after it, chosen from block numbers alone before any of them was replayed. One control window: the default fixture range (block 26,115,902 - 9 to + 10) that the October discovery runs used, so results compare with that baseline. Windows never change once a run exists; a different plan gets a new id.",
+  "profile": [
+    "server/config/mainnet-paper.env.example",
+    "server/config/backrun-paper.env.example"
+  ],
+  "pools": "fixture",
+  "batch": {
+    "BACKRUN_BATCH_MAX_TRIGGERS": 1000,
+    "BACKRUN_BATCH_MAX_ROUTES": 32,
+    "BACKRUN_BATCH_SIZING_SAMPLES": 10,
+    "BACKRUN_BATCH_SIZING_REFINEMENTS": 5,
+    "BACKRUN_BATCH_FINALISTS": 3
+  },
+  "windows": [
+    {
+      "id": "control-26115902",
+      "kind": "discovery_control",
+      "start": 26115893,
+      "end": 26115912
+    },
+    {
+      "id": "w26200000",
+      "kind": "benchmark",
+      "start": 26200000,
+      "end": 26200019
+    },
+    {
+      "id": "w26250000",
+      "kind": "benchmark",
+      "start": 26250000,
+      "end": 26250019
+    },
+    {
+      "id": "w26300000",
+      "kind": "benchmark",
+      "start": 26300000,
+      "end": 26300019
+    },
+    {
+      "id": "w26350000",
+      "kind": "benchmark",
+      "start": 26350000,
+      "end": 26350019
+    },
+    {
+      "id": "w26400000",
+      "kind": "benchmark",
+      "start": 26400000,
+      "end": 26400019
+    }
+  ]
+}

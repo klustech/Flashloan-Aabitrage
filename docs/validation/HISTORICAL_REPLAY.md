@@ -1,7 +1,7 @@
 # Historical replay
 
 Replays real mainnet blocks on local Anvil and appends the **unsigned**
-executor v4 call after the trigger, in the same historical block, with the
+executor v5 call after the trigger, in the same historical block, with the
 block's own header and the canonical transaction prefix. Every prefix receipt
 must match mainnet (status, gas, logs) before the executor result counts.
 
@@ -26,6 +26,9 @@ executor build.
 | `BACKRUN_BATCH_MAX_ROUTES`                                     | 32            | 1–64, exceeding it is an error, never silent truncation |
 | `BACKRUN_BATCH_SIZING_SAMPLES` / `_REFINEMENTS` / `_FINALISTS` | 10 / 5 / 3    |                                                         |
 | `BACKRUN_BATCH_MIN_AMOUNT_WETH`                                | max / 10⁶     |                                                         |
+
+To measure a change against windows fixed in advance, run the batch through
+`npm run measure` ([MEASUREMENT.md](MEASUREMENT.md)) rather than by hand.
 
 ## Discovery study vs commissioning benchmark
 

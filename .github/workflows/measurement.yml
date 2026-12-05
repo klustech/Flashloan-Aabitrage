@@ -1,0 +1,56 @@
+# .github/workflows/measurement.yml
+# Item 7: measure a commit against the pre-registered plan
+# (docs/validation/measurement-plan.json) the same way every time, and keep
+# the result. Manual only: it replays historical blocks through an archive RPC
+# (secret MAINNET_ARCHIVE_RPC_URL in the `validation` environment) and can take
+# hours. See docs/validation/MEASUREMENT.md.
+name: Measurement
+
+on:
+  workflow_dispatch:
+    inputs:
+      windows:
+        description: "Window ids from the plan, space-separated (empty: every window)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Measure against the plan
+    runs-on: ubuntu-latest
+    environment: validation
+    timeout-minutes: 360
+    env:
+      MAINNET_RPC_URL: ${{ secrets.MAINNET_ARCHIVE_RPC_URL }}
+      WINDOWS: ${{ inputs.windows }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: "22", cache: npm }
+      - run: npm ci --ignore-scripts --legacy-peer-deps
+      - run: npm run backrun:install-anvil
+      - run: npx hardhat compile --force
+      - name: Measure
+        run: |
+          if [ -z "$MAINNET_RPC_URL" ]; then
+            echo "::error title=No archive RPC::Set the MAINNET_ARCHIVE_RPC_URL secret in the validation environment."
+            exit 1
+          fi
+          args=()
+          for window in $WINDOWS; do args+=(--window "$window"); done
+          npm run measure -- --out runtime/measurement "${args[@]}"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f runtime/measurement/summary.txt ]; then
+            { echo '```'; cat runtime/measurement/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: measurement-${{ github.sha }}
+          path: runtime/measurement
+          if-no-files-found: ignore

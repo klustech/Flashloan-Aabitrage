@@ -1,0 +1,31 @@
+{
+  "kind": "MEASUREMENT",
+  "planId": "baseline-2026-10-24",
+  "planHash": null,
+  "label": "24 Oct 2026 discovery run (executor v4)",
+  "source": "Transcribed from docs/OPEN_SOURCE_VALIDATION.md. The run's own batch report is not in the repository.",
+  "notes": [
+    "The block range is assumed to be the batch's default fixture range (26115893-26115912); the documented 42 triggers match it, but the run did not record its range in the repository.",
+    "'Positive CAPITAL/FLASH_LOAN candidates' are read as net-positive triggers, and the 2 unresolved failures as technical errors.",
+    "Discovery study: the range was chosen because it contained a known profitable trade."
+  ],
+  "pools": "fixture",
+  "commit": null,
+  "profileFingerprint": null,
+  "executorVersion": 4,
+  "windows": [
+    {
+      "id": "control-26115902",
+      "kind": "discovery_control",
+      "start": 26115893,
+      "end": 26115912,
+      "complete": false,
+      "discoveredTriggers": 42,
+      "attemptedTriggers": 42,
+      "evaluatedTriggers": 40,
+      "technicalErrors": 2,
+      "capital": { "netPositive": 3, "bestNetEth": null },
+      "flash": { "netPositive": 2, "bestNetEth": "0.003047391" }
+    }
+  ]
+}

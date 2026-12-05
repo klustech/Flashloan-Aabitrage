@@ -2,7 +2,7 @@
 # Deterministic backrun validation tooling (docs/validation/LOCAL_VALIDATION_BLUEPRINT.md).
 # CI validates the tooling; commissioning validates the economics, so the
 # 7-day historical benchmark never runs here.
-#  - push / PR: compile, core and Hardhat tests (incl. the executor v4
+#  - push / PR: compile, core and Hardhat tests (incl. the executor
 #    adversarial suite), validation module tests, failure injection,
 #    restart recovery, controlled Anvil fork tests and the security gates.
 #  - workflow_dispatch with full=true: the complete local validation against

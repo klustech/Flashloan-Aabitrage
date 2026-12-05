@@ -48,7 +48,7 @@ Before publishing a new release or making stronger performance claims:
 2. Record the environment and configuration profile without exposing secrets.
 3. Run the relevant unit, contract, local-fork and fresh-clone checks.
 4. Preserve raw reports and logs, including failed, rejected and skipped cases.
-5. For historical benchmarks, define the block range and pool universe before running; include unprofitable and unsupported triggers.
+5. For historical benchmarks, define the block range and pool universe before running; include unprofitable and unsupported triggers. `npm run measure` runs the pre-registered plan and compares with the 24 October run above ([MEASUREMENT.md](validation/MEASUREMENT.md)).
 6. For PAPER commissioning, follow the full continuity requirements in [PAPER_RUNBOOK.md](commissioning/PAPER_RUNBOOK.md). A smoke test is not a seven-day run.
 7. Report the commit SHA, date, commands, sample size, failure count, assumptions and limitations alongside every published result.
 
