@@ -17,17 +17,9 @@ const winston = require("winston");
 const { ethers, BigNumber } = require("ethers");
 const { env: envConfig, optional, features } = runtimeConfig;
 const {
-  FlashbotsBundleProvider,
-} = require("@flashbots/ethers-provider-bundle");
-const { Worker } = require("worker_threads");
-const stats = require("simple-statistics");
-const {
   arbAttempts,
   arbSuccess,
   arbFailure,
-  avgLatency,
-  avgProfit,
-  simulationHistogram,
   rlEpsilon,
   rlAction,
 } = require("./metricsRegistry");
@@ -72,7 +64,6 @@ const {
   checkTransferStatus,
   getTransferHistory,
   getPendingTransfers,
-  TransferStatus,
 } = require("./scripts/connextClient");
 
 // Connext state
@@ -86,26 +77,9 @@ let connextAutoForwardEnabled = false;
 const {
   rpcManager,
   initializeFromEnv: initRpcManager,
-  getPrimaryProvider,
-  executeWithFailover,
 } = require("./scripts/rpcManager");
-const {
-  submitToAllRelays,
-  submitBundleVariants,
-  getRelayStats,
-} = require("./scripts/multiRelay");
-const {
-  calculateOptimalTip,
-  generateTipVariants,
-  estimateCompetitionLevel,
-  analyzeGasCompetition,
-} = require("./scripts/tipCalculator");
-const {
-  graph: incrementalGraph,
-  handleSyncEvent,
-  handleV3SwapEvent,
-  getStats: getGraphStats,
-} = require("./scripts/incrementalGraph");
+const { getRelayStats } = require("./scripts/multiRelay");
+const { getStats: getGraphStats } = require("./scripts/incrementalGraph");
 const { getMempoolMonitor } = require("./scripts/mempoolMonitor");
 
 // Tier-1 feature flags
@@ -221,31 +195,9 @@ async function getDynamicSlippage() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Imports: Route Finder & SwapData Builder (per blueprint), from server/scripts/
-// ─────────────────────────────────────────────────────────────────────────────
-const { getAllRoutes: routeFinder } = require("./scripts/routeFinder");
-const { buildArbitrageData } = require("./scripts/swapDataBuilder");
-const {
-  findOptimalInput,
-  v3VirtualReserves: ammV3VirtualReserves,
-} = require("./scripts/ammMath");
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Imports: Price Ingestion & Multicall Cache (from server/scripts/)
 // ─────────────────────────────────────────────────────────────────────────────
 const {
-  initSubscriptions,
-  reserveCache,
-  fetchMulticallReservesForRoute,
-  // V3 real-time pricing
-  initV3Subscriptions,
-  v3PriceCache,
-  // Balancer real-time pricing
-  initBalancerSubscriptions,
-  balancerCache,
-  // Curve real-time pricing
-  initCurveSubscriptions,
-  curveCache,
   // Subscription stats and connection health
   getSubscriptionStats,
   getConnectionStatus,
@@ -254,8 +206,6 @@ const {
 // ─────────────────────────────────────────────────────────────────────────────
 // Imports: DEX Quote Utilities (from server/scripts/)
 // ─────────────────────────────────────────────────────────────────────────────
-const { getV3Quote } = require("./scripts/v3Utils");
-const { getVolatility } = require("./scripts/optimalParams");
 if (features.balancer) {
   ({ initBalancer, getBalancerQuote } = require("./scripts/balancerUtils"));
 }
@@ -266,20 +216,12 @@ if (features.curve) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Imports: PostgreSQL Client for Trade Persistence (server/dbClient.js)
 // ─────────────────────────────────────────────────────────────────────────────
-const {
-  insertTrade,
-  pool: dbPool,
-  isDbEnabled,
-  waitForPoolReady,
-} = require("./dbClient");
+const { pool: dbPool, isDbEnabled, waitForPoolReady } = require("./dbClient");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Imports: Slack Alert Utility (from server/scripts/)
 // ─────────────────────────────────────────────────────────────────────────────
 const { sendSlackAlert } = require("./scripts/slackUtils");
-const { buildStepsFromHops } = require("../utils/buildStepsFromHops");
-const safeAsync = require("../utils/safeAsync");
-const eventBus = require("./utils/eventBus");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Prometheus Metrics Setup
@@ -304,9 +246,6 @@ const logger = winston.createLogger({
     new winston.transports.File({ filename: "bot.log" }),
   ],
 });
-
-// Helper wrapped with safeAsync using the configured logger
-const safeFetchReserves = safeAsync(fetchMulticallReservesForRoute, logger);
 
 // Log, alert, then exit: continuing after either of these leaves the process in
 // an unknown state. See server/utils/fatalExit.js.
@@ -393,39 +332,10 @@ const optionalEnv = Object.fromEntries(
 );
 
 const {
-  SLIPPAGE_BIPS,
   SLIPPAGE_DEFAULT_BIPS,
-  GAS_PRICE_CEILING,
-  FLASHBOTS_RELAY_URL,
-  MIN_PROFIT_DAI,
-  MIN_LIQUIDITY,
-  DYNAMIC_ROUTE_HOPS,
-  DYNAMIC_ROUTE_MIN_LIQUIDITY_USD,
-  DYNAMIC_ROUTE_TOPN,
-  FLASHLOAN_PREMIUM_BIPS,
-  INCLUDE_V3,
-  INCLUDE_BALANCER,
-  INCLUDE_CURVE,
-  INCLUDE_UNISWAP_V2,
-  INCLUDE_SUSHISWAP_V2,
-  REALTIME_POOL_COUNT,
-  ZSCORE_THRESHOLD,
-  ML_TOPK,
-  FLASHBOTS_BUNDLE_COUNT,
-  PRIO_PERCENT,
-  PRIO_FEE_MAX_GWEI,
-  TIP_RETRY_COUNT,
-  TIP_MULTIPLIER_NUM,
-  TIP_MULTIPLIER_DEN,
-  ALLOW_LNG_CYCLES,
-  CB_NEG_THRESHOLD,
-  DAILY_DRAWDOWN_LIMIT_DAI,
-  SLACK_WEBHOOK_URL,
-  SERVER_PORT,
   TOKENS_USDC,
   TOKENS_USDT,
   TOKENS_UNI,
-  ML_MODEL_ENDPOINT,
   RL_CONTINUOUS,
   RL_MAX_OFFSET_BIPS,
   RL_EPSILON_START,
@@ -550,15 +460,7 @@ slippageAgent = initSlippageAgent({
 // ─────────────────────────────────────────────────────────────────────────────
 // Network Configuration Import
 // ─────────────────────────────────────────────────────────────────────────────
-const {
-  getNetworkConfig,
-  getTokenAddress,
-  getDexConfig,
-  getSupportedNetworks,
-  TOKENS: NETWORK_TOKENS,
-  DEX_ROUTERS,
-  AAVE_CONFIG,
-} = require("./config/networkConfig");
+const { getNetworkConfig } = require("./config/networkConfig");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Token & DEX Setup (network-aware with env override)
@@ -640,9 +542,6 @@ function getAaveConfig(network = "ethereum") {
   };
 }
 
-// Default token addresses (for backward compatibility)
-const tokenAddresses = getTokenAddresses(DEFAULT_CHAIN);
-
 // Network-specific caches
 const networkTokenCache = new Map();
 const networkDexCache = new Map();
@@ -691,11 +590,6 @@ const minimalRouterABI = [
 // ─────────────────────────────────────────────────────────────────────────────
 // ML Feature Enrichment: Compute missing features for routes
 // ─────────────────────────────────────────────────────────────────────────────
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ML Scoring: Attach score to each route via ML microservice (with heuristic fallback)
-// ─────────────────────────────────────────────────────────────────────────────
-const mlScorer = require("./scripts/mlScorer");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Fetch Top Liquidity Pools & Generate Routes per Chain
