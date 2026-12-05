@@ -54,6 +54,7 @@ test(
         governance,
         owner,
         [r1.address, r2.address],
+        "0x" + "0".repeat(40),
       ]);
     const amount = utils.parseEther("100");
     for (const submit of [
