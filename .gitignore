@@ -70,6 +70,7 @@ credentials.json
 
 # Foundry
 out/
+cache_forge/
 forge-cache/
 artifacts-solcjs/
 

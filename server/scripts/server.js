@@ -1343,7 +1343,15 @@ app.get("/api/opportunities", async (_req, res) => {
 app.get("/api/bot-status", async (_req, res) => {
   try {
     const health = getHealthStatus();
-    const cbState = getLossLimitState();
+    // A status page must not fail as a whole when the coordinator cannot be
+    // built (for example a missing CONTRACT_ADDRESS): report the limits as
+    // unknown, which is not tradable.
+    let cbState;
+    try {
+      cbState = getLossLimitState();
+    } catch (err) {
+      cbState = { state: "UNKNOWN", canTrade: false, reason: err.message };
+    }
     const marketData = await getCurrentMarketData();
 
     res.json({

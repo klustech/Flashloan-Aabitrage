@@ -45,16 +45,17 @@ jobs:
         env:
           REPORT_GAS: true
 
+      # Instrumented run of the same suite; a failure here fails the job.
       - name: Run solidity-coverage
         run: npm run coverage
-        continue-on-error: true
 
-      - name: Upload coverage
-        uses: codecov/codecov-action@v3
-        continue-on-error: true
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
         with:
-          files: ./coverage/lcov.info
-          flags: contracts
+          name: contract-coverage
+          path: |
+            coverage/
+            coverage.json
 
   # Foundry Tests
   foundry:
@@ -63,17 +64,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Same release as scripts/backrun-anvil.js pins for Anvil.
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.8.4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
           cache: npm
 
       - name: Install contract dependencies
         run: npm ci --ignore-scripts --legacy-peer-deps
 
+      # test/foundry: property tests of the executor's profit-or-revert path.
       - name: Run Foundry tests
         run: forge test -vvv
 
@@ -222,7 +227,9 @@ jobs:
           MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
         run: |
           if [ -z "$MAINNET_RPC_URL" ]; then
-            echo "MAINNET_RPC_URL not set — skipping fork integration tests."
+            # A skip must be visible: annotate the run and its summary.
+            echo "::warning title=Fork integration tests skipped::MAINNET_RPC_URL secret is not set; nothing was tested against mainnet state."
+            echo "### Fork integration tests: SKIPPED (no MAINNET_RPC_URL secret)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           ENABLE_MAINNET_FORK=true npx hardhat test \
@@ -256,8 +263,8 @@ jobs:
           FORK_BLOCK_NUMBER: ${{ vars.FORK_BLOCK_NUMBER }}
         run: |
           if [ -z "$MAINNET_RPC_URL" ]; then
-            echo "MAINNET_RPC_URL not set — skipping fork arbitrage proof (gate #2)."
-            echo "Add the MAINNET_RPC_URL repository secret to enable this gate."
+            echo "::warning title=Fork arbitrage proof skipped::MAINNET_RPC_URL secret is not set; gate #2 did not run. Add the secret to enable it."
+            echo "### Fork arbitrage proof (gate #2): SKIPPED (no MAINNET_RPC_URL secret)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           npm run test:fork:arb
