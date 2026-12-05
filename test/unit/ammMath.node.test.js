@@ -108,3 +108,41 @@ test("v3VirtualReserves encode price = (sqrtP/2^96)^2", () => {
   const z = v3VirtualReserves(0, U(1000));
   assert.ok(z.reserve0.eq(0) && z.reserve1.eq(0));
 });
+
+test("sizing converges the same way for a 6-decimal borrow token", () => {
+  // The same 10% DAI/WETH spread, borrowing a 6-decimal stablecoin instead.
+  const D6 = (n) => ethers.utils.parseUnits(String(n), 6);
+  const hops18 = [
+    { reserveIn: U(2_000_000), reserveOut: U(1000), feeBps: 30 },
+    { reserveIn: U(1000), reserveOut: U(2_200_000), feeBps: 30 },
+  ];
+  const hops6 = [
+    { reserveIn: D6(2_000_000), reserveOut: U(1000), feeBps: 30 },
+    { reserveIn: U(1000), reserveOut: D6(2_200_000), feeBps: 30 },
+  ];
+  const a = findOptimalInput({ hops: hops18, maxInput: U(500_000) });
+  const b = findOptimalInput({ hops: hops6, maxInput: D6(500_000) });
+  // Same optimum in whole tokens (to 0.1%), not the midpoint of the range.
+  const whole18 = Number(ethers.utils.formatUnits(a.input, 18));
+  const whole6 = Number(ethers.utils.formatUnits(b.input, 6));
+  assert.ok(
+    Math.abs(whole6 - whole18) / whole18 < 0.001,
+    `${whole6} vs ${whole18}`
+  );
+  assert.ok(Math.abs(whole6 - 250_000) > 1000, "must not stop at the midpoint");
+  assert.ok(b.profit.gte(netProfit(hops6, D6(250_000), 9, 0)));
+});
+
+test("an explicit epsilon still bounds the search", () => {
+  const hops = [
+    { reserveIn: U(2_000_000), reserveOut: U(1000), feeBps: 30 },
+    { reserveIn: U(1000), reserveOut: U(2_200_000), feeBps: 30 },
+  ];
+  // A band as wide as the range returns its midpoint without searching.
+  const { input } = findOptimalInput({
+    hops,
+    maxInput: U(100),
+    epsilonWei: U(1000),
+  });
+  assert.ok(input.eq(U(100).add(1).div(2)));
+});

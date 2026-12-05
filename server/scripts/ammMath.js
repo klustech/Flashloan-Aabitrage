@@ -67,18 +67,28 @@ function netProfit(hops, amountIn, premiumBps = 9, gasCostWei = 0) {
  * Find the profit-maximising input in (0, maxInput] via ternary search.
  * Profit(x) for an AMM arb cycle rises then falls (impact eventually dominates),
  * so ternary search converges to the optimum.
+ *
+ * The convergence band defaults to one millionth of maxInput, so it is the
+ * same relative precision for a 6-decimal token (USDC) as for an 18-decimal
+ * one. A fixed band in base units would be 1e6 USDC where it means 1e-6 WETH,
+ * and would stop the search at once on smaller USDC ranges.
  * @returns {{input:BigNumber, output:BigNumber, profit:BigNumber}}
  */
+const RELATIVE_PRECISION = 1_000_000;
 function findOptimalInput({
   hops,
   maxInput,
   premiumBps = 9,
   gasCostWei = 0,
-  epsilonWei = "1000000000000", // 1e12 wei (~1e-6 token) convergence band
+  epsilonWei, // optional absolute convergence band, in base units
 }) {
   let lo = BigNumber.from(1);
   let hi = BigNumber.from(maxInput);
-  const eps = BigNumber.from(epsilonWei);
+  let eps =
+    epsilonWei === undefined
+      ? hi.div(RELATIVE_PRECISION)
+      : BigNumber.from(epsilonWei);
+  if (eps.lt(1)) eps = BigNumber.from(1);
   if (hi.lte(lo)) {
     return { input: ZERO, output: ZERO, profit: ZERO };
   }
