@@ -96,8 +96,6 @@
     "express": "^5.1.0",
     "express-rate-limit": "^8.5.2",
     "graphlib": "^2.1.8",
-    "graphql": "^16.11.0",
-    "graphql-request": "^7.2.0",
     "ioredis": "^5.3.2",
     "node-fetch": "^3.3.2",
     "pg": "^8.16.0",

@@ -37,9 +37,6 @@ jobs:
       - name: Compile contracts
         run: npx hardhat compile --force
 
-      - name: Install backend dependencies for shared tests
-        run: cd server && npm ci --ignore-scripts --legacy-peer-deps
-
       - name: Run Hardhat tests
         run: npx hardhat test --network hardhat
         env:
@@ -126,9 +123,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Install backend package dependencies
-        run: cd server && npm ci --ignore-scripts --legacy-peer-deps
 
       - name: Run backend tests
         run: npm test

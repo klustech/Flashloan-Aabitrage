@@ -19,7 +19,6 @@ From the repository root:
 
 ```bash
 npm ci
-(cd server && npm ci)
 (cd frontend && npm ci)
 npm run compile
 ```

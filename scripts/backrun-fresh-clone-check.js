@@ -85,19 +85,6 @@ function main(argv = process.argv.slice(2)) {
         env
       ) &&
       run(
-        "install server",
-        npm,
-        [
-          "ci",
-          "--ignore-scripts",
-          "--legacy-peer-deps",
-          "--no-audit",
-          "--no-fund",
-        ],
-        path.join(dir, "server"),
-        env
-      ) &&
-      run(
         "compile",
         process.execPath,
         [
@@ -145,7 +132,7 @@ function main(argv = process.argv.slice(2)) {
       kind: "FRESH_CLONE_CHECK",
       commit: head,
       stages,
-      passed: !failed && stages.length >= 9,
+      passed: !failed && stages.length >= 8,
     };
     console.log(JSON.stringify(result, null, 2));
     if (failed) console.error(`REASON: ${failed.name}: ${failed.detail}`);

@@ -2,10 +2,10 @@ const path = require("path");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const ethersModule = require(path.resolve(
-  __dirname,
-  "../../server/node_modules/ethers"
-));
+const ethersModule = require(// The copy server code resolves, so the stubs below reach it.
+require.resolve("ethers", {
+  paths: [path.resolve(__dirname, "../../server")],
+}));
 const ethersLib = ethersModule.ethers;
 
 const curveUtilsPath = path.resolve(

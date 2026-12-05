@@ -8,7 +8,7 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
-const PROJECTS = [".", "server", "frontend"];
+const PROJECTS = [".", "frontend"];
 const BLOCKING = new Set(["high", "critical"]);
 const EXCEPTIONS_PATH = path.join(ROOT, "security/audit-exceptions.json");
 

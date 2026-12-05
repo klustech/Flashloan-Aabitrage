@@ -3,7 +3,6 @@ WORKDIR /usr/src/app
 COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts --legacy-peer-deps
 COPY server ./server
-RUN cd server && npm ci --omit=dev --ignore-scripts --legacy-peer-deps
 COPY utils ./utils
 COPY scripts ./scripts
 COPY database ./database

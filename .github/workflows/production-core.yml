@@ -13,7 +13,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: npm }
       - run: npm ci --ignore-scripts --legacy-peer-deps
-      - run: cd server && npm ci --ignore-scripts --legacy-peer-deps
       - run: npm run test:core
       - run: npm test
       - name: Ordered unsigned local-fork pipeline

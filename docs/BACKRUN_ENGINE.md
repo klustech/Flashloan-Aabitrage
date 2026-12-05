@@ -151,7 +151,6 @@ set +a
 export PAPER_ENV_FILE=.env.backrun-paper
 test -z "${PRIVATE_KEY:-}" || { echo "Remove PRIVATE_KEY from the PAPER profile"; exit 1; }
 npm ci --include=dev --ignore-scripts --legacy-peer-deps
-npm --prefix server ci --ignore-scripts --legacy-peer-deps
 npm run db:migrate:executions
 npm run backrun:fork
 ```

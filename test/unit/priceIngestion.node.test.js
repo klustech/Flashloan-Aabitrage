@@ -14,10 +14,10 @@ const priceIngestionPath = path.resolve(
 );
 
 // Mock ethers module components
-const ethersModule = require(path.resolve(
-  __dirname,
-  "../../server/node_modules/ethers"
-));
+const ethersModule = require(// The copy server code resolves, so the stubs below reach it.
+require.resolve("ethers", {
+  paths: [path.resolve(__dirname, "../../server")],
+}));
 const { ethers: ethersLib } = ethersModule;
 
 let originalContract;
