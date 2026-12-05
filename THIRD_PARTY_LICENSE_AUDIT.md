@@ -1,6 +1,6 @@
 # Third-party dependency and source licensing audit
 
-**Audit date:** 19 November 2026  
+**Audit date:** 19 November 2026 (Balancer status re-checked 5 December 2026)  
 **Branch reviewed:** `main`  
 **Scope:** repository manifests and lockfiles, selected Solidity interfaces, root licence notice and identified upstream licence declarations.  
 **Status: Balancer GPL dependency blocker remediated in source/manifests; overall release still requires remaining provenance, inventory and legal checks.** This is a repository-level screening, not a legal opinion or a complete installed-artifact/SBOM audit.
@@ -36,7 +36,7 @@ The package publishers identify both packages as GPLv3 / GPL-3.0-only: [Balancer
 
 This is the principal MIT-release compatibility issue. The SDK is dynamically loaded by application code, even though that code has a fallback to direct Balancer Vault calls if the SDK is unavailable. The fact that a fallback exists does not make a GPL dependency MIT-licensed, and it does not settle the legal treatment of distributing or running the combined application. The SOR package is also listed directly even though no separate direct import was found; it may still be brought in through the SDK.
 
-**Required decision before release:** obtain advice from an open-source licensing solicitor on the combined-work implications, or remove/replace the GPL SDK integration and its direct dependency chain if the intention is to keep the distributed application MIT. Another route is to obtain appropriate separate permission/licensing from the rights holder. Do not assume simply changing `package.json` metadata or making the dependency optional resolves the issue.
+**Resolution (re-checked 5 December 2026):** no `@balancer-labs` package appears in any manifest or lockfile in the repository (root, server or frontend), and Balancer quoting uses the Vault ABI directly. This removes the GPL SDK/SOR dependency chain rather than relying on metadata changes or an optional dependency. The package counts in the table above are from the original audit date and predate this and other dependency changes; regenerate them with the SBOM in action 5.
 
 ### Other copyleft and non-permissive entries
 
@@ -87,7 +87,7 @@ As a result, exact resolved versions and transitive licences cannot be establish
 
 ## 5. Required actions before public release
 
-1. **Resolve Balancer GPL use.** Choose MIT-compatible replacement/removal, a separately distributed optional integration with legal review, or obtain suitable rights. Reassess both root and server manifests/lockfiles.
+1. ~~**Resolve Balancer GPL use.**~~ Done: the SDK/SOR packages are removed from every manifest and lockfile (see section 1). Keep them out; the CI licence gate in action 6 should enforce this.
 2. **Resolve Solidity provenance.** Verify the origin and correct SPDX/attribution for `IFlashLoanReceiver.sol`, both Uniswap interfaces and `IConnext.sol`. Preserve the existing Aave AGPL notices.
 3. **Complete frontend metadata.** Resolve the 59 production entries and remaining development entries with missing lockfile licence fields using exact-version upstream licence texts. Do not treat missing metadata as permission.
 4. **Lock Python dependencies.** Pin exact versions and generate a transitive licence inventory.
@@ -99,6 +99,6 @@ As a result, exact resolved versions and transitive licences cannot be establish
 
 **Current result: NOT CLEARED.**
 
-The strongest blocker is the use of GPL-3.0-only Balancer SDK/SOR packages as production dependencies in an application whose own source is presented under MIT. There are also unresolved source-provenance questions in Solidity interfaces and a large frontend lockfile metadata gap. These issues are manageable, but they must be resolved and documented before public release.
+The GPL-3.0-only Balancer SDK/SOR dependencies that were the strongest blocker have been removed. Release is still not cleared: the Solidity interface provenance questions, the frontend lockfile licence-metadata gap, the unpinned Python dependencies, the missing notices file/SBOM and final legal sign-off (actions 2–7) remain open. These issues are manageable, but they must be resolved and documented before public release.
 
 This report is a technical screening based on repository metadata and selected upstream sources. It is not legal advice and does not determine whether any particular combination constitutes a derivative or combined work.
