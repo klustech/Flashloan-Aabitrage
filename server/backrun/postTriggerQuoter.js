@@ -1,5 +1,6 @@
 const { bn, address } = require("../bot/units");
 const { edge } = require("../market/poolRegistry");
+const { divergenceError } = require("./errors");
 class PostTriggerQuoter {
   constructor(context, profile) {
     Object.assign(this, { context, profile });
@@ -7,7 +8,7 @@ class PostTriggerQuoter {
   async quote(route, amount, signal) {
     this.context.assertActive();
     if (route.legs.some((l) => l.predictionContext !== this.context.id))
-      throw new Error("Mixed pre-trigger/post-trigger pool state");
+      throw divergenceError("Mixed pre-trigger/post-trigger pool state");
     const result = await this.context.quoter.quoteRoute(
       route,
       amount,

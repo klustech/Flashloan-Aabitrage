@@ -190,3 +190,75 @@ test("stale triggers are rejected before post-state work; parent changes invalid
   assert.equal(f.counters().signCalls, 0);
   assert.match(f.ledger.recent()[0].rejectionReason, /parent/);
 });
+test("a stale market cache or lagging fork is an ordinary rejection; the service keeps running", async () => {
+  // The scheduler refreshes marketCache.head once per block, so a trigger that
+  // arrives first sees latest != head. That must not stop the observer.
+  let f = fixture(),
+    trigger = { hash: h(2), source: "custom", receivedAt: Date.now() };
+  f.coordinator.provider.getBlock = async () => ({ number: 2, hash: h(2) });
+  let row = await f.ledger.write({
+    id: "stale",
+    triggerHash: trigger.hash,
+    triggerSource: "custom",
+    status: "DETECTED",
+    mode: "PAPER",
+  });
+  await f.service.process({ trigger, row });
+  assert.equal(f.ledger.recent()[0].status, "REJECTED");
+  assert.match(f.ledger.recent()[0].rejectionReason, /parent mismatch/);
+  assert.equal(f.service.closed, false);
+  assert.equal(f.service.circuitReason, undefined);
+  assert.equal(f.service.stats.predictionFailures, 0);
+  f = fixture();
+  f.service.backend.simulateUnsignedBundle = async () => {
+    throw new Error("Fork parent block mismatch");
+  };
+  row = await f.ledger.write({
+    id: "lag",
+    triggerHash: trigger.hash,
+    triggerSource: "custom",
+    status: "DETECTED",
+    mode: "PAPER",
+  });
+  await f.service.process({ trigger, row });
+  assert.equal(f.ledger.recent()[0].status, "REJECTED");
+  assert.equal(f.service.closed, false);
+  assert.equal(f.service.stats.predictionFailures, 0);
+});
+test("a flagged prediction divergence still trips the service", async () => {
+  const { divergenceError } = require("../../server/backrun/errors");
+  const f = fixture(),
+    trigger = { hash: h(2), source: "custom", receivedAt: Date.now() };
+  f.service.backend.simulateUnsignedBundle = async () => {
+    throw divergenceError("Unsigned fork bundle order mismatch");
+  };
+  const row = await f.ledger.write({
+    id: "div",
+    triggerHash: trigger.hash,
+    triggerSource: "custom",
+    status: "DETECTED",
+    mode: "PAPER",
+  });
+  await f.service.process({ trigger, row });
+  assert.equal(f.service.closed, true);
+  assert.equal(f.service.circuitReason, "backrun_prediction_or_relay_mismatch");
+  assert.equal(f.service.stats.predictionFailures, 1);
+});
+test("profit below the floor in the ordered simulation trips as a divergence", async () => {
+  const f = fixture(),
+    trigger = { hash: h(2), source: "custom", receivedAt: Date.now() };
+  f.coordinator.contract.interface.parseLog = () => ({
+    name: "ProfitWithdrawn",
+    args: { token: a(1), recipient: a(9), amount: bn(1) },
+  });
+  const row = await f.ledger.write({
+    id: "floor",
+    triggerHash: trigger.hash,
+    triggerSource: "custom",
+    status: "DETECTED",
+    mode: "PAPER",
+  });
+  await f.service.process({ trigger, row });
+  assert.equal(f.service.closed, true);
+  assert.equal(f.service.circuitReason, "backrun_prediction_or_relay_mismatch");
+});

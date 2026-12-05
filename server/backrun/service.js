@@ -5,7 +5,7 @@ const { BackrunLedger } = require("./backrunLedger");
 const { BackrunEvidence } = require("./evidence");
 const { checkSignal, abortError } = require("../bot/asyncControl");
 const { bn, serialize } = require("../bot/units");
-const { safeReason } = require("./errors");
+const { safeReason, divergenceError, isDivergence } = require("./errors");
 const { rejectionCode } = require("./rejectionTaxonomy");
 const { EXECUTOR_VERSION } = require("../config/executorVersion");
 function percentile(values, p) {
@@ -376,7 +376,7 @@ class BackrunService {
               best.economics.minimumRequiredProfit.add(best.costBudgetBorrow)
             )
           )
-            throw new Error(
+            throw divergenceError(
               "Ordered bundle settlement does not meet profit floor"
             );
           mark("T7");
@@ -453,7 +453,10 @@ class BackrunService {
           this.trip("backrun_persistence_or_ingress_failed");
         }
       }
-      if (/mismatch|Mixed pre-trigger|settlement/.test(error.message)) {
+      // Trip only on a flagged divergence. A stale market cache, a lagging
+      // archive RPC or a superseded trigger is rejected above and the service
+      // keeps running; matching on message text used to stop it for good.
+      if (isDivergence(error)) {
         this.stats.predictionFailures++;
         this.trip("backrun_prediction_or_relay_mismatch");
       }

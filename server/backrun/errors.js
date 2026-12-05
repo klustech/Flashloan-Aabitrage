@@ -14,4 +14,17 @@ function safeReason(error) {
   if (error?.name === "AbortError") return "backrun_cancelled_or_expired";
   return "post_trigger_rpc_or_executor_failed";
 }
-module.exports = { safeReason };
+// A divergence means our prediction, or the isolated fork that checks it, did
+// not behave as modelled: a defect, not a market condition. Only these stop the
+// backrun service. Stale caches, lagging RPCs and expired triggers are ordinary
+// rejections and must never match here.
+const DIVERGENCE_CODE = "BACKRUN_PREDICTION_DIVERGENCE";
+function divergenceError(message) {
+  const error = new Error(message);
+  error.code = DIVERGENCE_CODE;
+  return error;
+}
+function isDivergence(error) {
+  return error?.code === DIVERGENCE_CODE;
+}
+module.exports = { safeReason, divergenceError, isDivergence, DIVERGENCE_CODE };

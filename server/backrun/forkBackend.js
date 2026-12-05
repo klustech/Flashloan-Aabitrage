@@ -2,6 +2,7 @@ const { providers, utils } = require("ethers");
 const { bn, address } = require("../bot/units");
 const { checkSignal } = require("../bot/asyncControl");
 const { validateRaw, validateCanonicalRaw } = require("./rawTransaction");
+const { divergenceError } = require("./errors");
 const { ForkStateWriter } = require("./mevShareHints");
 const fs = require("fs"),
   path = require("path"),
@@ -338,7 +339,7 @@ class ForkBackend {
       (!Array.isArray(canonicalTransactions) ||
         canonicalTransactions.length !== rawTransactions.length)
     )
-      throw new Error("Canonical prefix transaction count mismatch");
+      throw divergenceError("Canonical prefix transaction count mismatch");
     checkSignal(signal);
     await this.configureBlock(block);
     const expected = [];
@@ -364,7 +365,7 @@ class ForkBackend {
           (h, i) => h.toLowerCase() !== mined.transactions[i].toLowerCase()
         )
       )
-        throw new Error("Fork transaction order/inclusion mismatch");
+        throw divergenceError("Fork transaction order/inclusion mismatch");
       const receipts = [];
       for (const hash of expected)
         receipts.push(await this.provider.getTransactionReceipt(hash));
@@ -442,7 +443,7 @@ class ForkBackend {
       (!Array.isArray(canonicalTransactions) ||
         canonicalTransactions.length !== rawTransactions.length)
     )
-      throw new Error("Canonical prefix transaction count mismatch");
+      throw divergenceError("Canonical prefix transaction count mismatch");
     const prefix = await latestBlock(this.provider),
       expectedPrefix = rawTransactions.map(utils.keccak256);
     if (
@@ -452,7 +453,7 @@ class ForkBackend {
         (h, i) => prefix.transactions[i].toLowerCase() !== h.toLowerCase()
       )
     )
-      throw new Error("Post-trigger prefix context mismatch");
+      throw divergenceError("Post-trigger prefix context mismatch");
     const coinbaseBeforeBackrun = await this.provider.getBalance(
       header.miner,
       prefix.number
@@ -508,7 +509,7 @@ class ForkBackend {
           ) ||
           block.transactions.at(-1).toLowerCase() !== backrunHash.toLowerCase()
         )
-          throw new Error("Unsigned fork bundle order mismatch");
+          throw divergenceError("Unsigned fork bundle order mismatch");
         const [triggerReceipt, backrunReceipt] = await Promise.all([
           triggerHash ? this.provider.getTransactionReceipt(triggerHash) : null,
           this.provider.getTransactionReceipt(backrunHash),
