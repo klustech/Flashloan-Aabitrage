@@ -5,6 +5,9 @@ class TradingStateMachine {
     this.revision = 0;
     this.reason = null;
     this.armedUntil = 0;
+    // When LIVE_RUNNING was last entered. Loss limits count from here, so an
+    // operator re-arm after a loss-limit pause starts a fresh streak.
+    this.liveSince = 0;
   }
   snapshot() {
     return {
@@ -19,6 +22,7 @@ class TradingStateMachine {
       revision: this.revision,
       reason: this.reason,
       armedUntil: this.armedUntil,
+      liveSince: this.liveSince,
     };
   }
   set(state, reason = null) {
@@ -62,6 +66,7 @@ class TradingStateMachine {
       this.paper();
       throw new Error("LIVE arm expired");
     }
+    this.liveSince = Date.now();
     return this.set("LIVE_RUNNING");
   }
   canSign(revision) {

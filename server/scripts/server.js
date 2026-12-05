@@ -93,20 +93,13 @@ const loadBotLogic = () => {
         curve: { subscriptions: 0, cached: 0 },
       }),
       // Tier-1 mocks
-      getRiskReport: () => ({
-        totalTrades: 0,
-        winRate: "N/A",
-        isPaused: false,
-      }),
       pauseTrading: () => {},
       resumeTrading: () => true,
       forceResumeTrading: () => true,
-      getRiskAlerts: () => [],
       getRelayStats: () => ({}),
       getGraphStats: () => ({ totalPools: 0, totalEdges: 0 }),
       getTier1FeatureStatus: () => ({
         multiRelay: false,
-        riskManager: false,
         incrementalGraph: false,
         mempoolMonitor: false,
         dynamicTips: false,
@@ -114,7 +107,6 @@ const loadBotLogic = () => {
       initializeTier1Features: async () => ({
         rpcManager: false,
         mempoolMonitor: false,
-        riskManager: false,
       }),
     };
   }
@@ -138,11 +130,9 @@ const {
   getConnectionStatus,
   getSubscriptionStats,
   // Tier-1 feature exports
-  getRiskReport,
   pauseTrading,
   resumeTrading,
   forceResumeTrading,
-  getRiskAlerts,
   getRelayStats,
   getGraphStats,
   getTier1FeatureStatus,
@@ -232,15 +222,6 @@ const {
   getRoles,
   computeOperationId,
 } = require("./timelockUtils");
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Circuit Breaker
-// ─────────────────────────────────────────────────────────────────────────────
-const { getCircuitBreaker } = require("./circuitBreaker");
-
-// Thin accessors over the shared circuit-breaker singleton.
-const getCircuitBreakerState = () => getCircuitBreaker().getStatus();
-const resetCB = () => getCircuitBreaker().reset(true);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ML Scorer
@@ -377,6 +358,17 @@ const coordinator = () => {
     c.operatorSettingsRestored = true;
   }
   return c;
+};
+// The LIVE loss limits both execution engines enforce. They are derived from
+// the execution ledger and reset when the operator re-arms LIVE, so there is
+// no separate breaker to reset.
+const getLossLimitState = () => {
+  const c = coordinator();
+  return require("../bot/lossLimits").lossLimitStatus({
+    ledger: c.ledger,
+    profile: c.profile,
+    state: c.state,
+  });
 };
 app.get("/api/trading", (_req, res) => {
   try {
@@ -1351,21 +1343,12 @@ app.get("/api/opportunities", async (_req, res) => {
 app.get("/api/bot-status", async (_req, res) => {
   try {
     const health = getHealthStatus();
-    const cbState = getCircuitBreakerState();
+    const cbState = getLossLimitState();
     const marketData = await getCurrentMarketData();
 
     res.json({
       ...health,
-      circuitBreaker: {
-        state: cbState.state,
-        canTrade: cbState.canTrade,
-        reason: cbState.reason,
-        consecutiveLosses: cbState.consecutiveLosses,
-        consecutiveFailures: cbState.consecutiveFailures,
-        dailyPnL: cbState.dailyPnL,
-        cooldownRemaining: cbState.cooldownRemaining,
-        triggerReason: cbState.triggerReason,
-      },
+      circuitBreaker: cbState,
       market: marketData,
       services: {
         database: true, // Would check actual DB connection
@@ -1390,26 +1373,13 @@ app.get("/api/bot-status", async (_req, res) => {
 // Circuit Breaker API
 // ─────────────────────────────────────────────────────────────────────────────
 
-// GET /api/circuit-breaker
+// GET /api/circuit-breaker - the LIVE loss limits
 app.get("/api/circuit-breaker", (_req, res) => {
   try {
-    const state = getCircuitBreakerState();
-    res.json(state);
+    res.json(getLossLimitState());
   } catch (err) {
     logger.error(`circuit-breaker error: ${err.message}`);
     res.status(500).json({ error: "failed to get circuit breaker state" });
-  }
-});
-
-// POST /api/circuit-breaker/reset
-app.post("/api/circuit-breaker/reset", (_req, res) => {
-  try {
-    resetCB();
-    logger.info("Circuit breaker reset");
-    res.json({ status: "ok", state: getCircuitBreakerState() });
-  } catch (err) {
-    logger.error(`circuit-breaker reset error: ${err.message}`);
-    res.status(500).json({ error: "failed to reset circuit breaker" });
   }
 });
 
@@ -1453,7 +1423,6 @@ app.get("/api/tier1/status", (_req, res) => {
         ? getTier1FeatureStatus()
         : {
             multiRelay: false,
-            riskManager: false,
             incrementalGraph: false,
             mempoolMonitor: false,
             dynamicTips: false,
@@ -1469,34 +1438,7 @@ app.get("/api/tier1/status", (_req, res) => {
   }
 });
 
-// GET /api/tier1/risk-report - Get risk manager performance report
-app.get("/api/tier1/risk-report", (_req, res) => {
-  try {
-    const report =
-      typeof getRiskReport === "function"
-        ? getRiskReport()
-        : { error: "Risk manager not available" };
-
-    res.json(report);
-  } catch (err) {
-    logger.error(`risk-report error: ${err.message}`);
-    res.status(500).json({ error: "failed to get risk report" });
-  }
-});
-
-// GET /api/tier1/risk-alerts - Get recent risk alerts
-app.get("/api/tier1/risk-alerts", (_req, res) => {
-  try {
-    const alerts = typeof getRiskAlerts === "function" ? getRiskAlerts() : [];
-
-    res.json({ alerts, count: alerts.length });
-  } catch (err) {
-    logger.error(`risk-alerts error: ${err.message}`);
-    res.status(500).json({ error: "failed to get risk alerts" });
-  }
-});
-
-// POST /api/tier1/pause-trading - Pause trading via risk manager
+// POST /api/tier1/pause-trading - Pause trading
 app.post("/api/tier1/pause-trading", (_req, res) => {
   try {
     if (typeof pauseTrading === "function") {
@@ -1504,7 +1446,7 @@ app.post("/api/tier1/pause-trading", (_req, res) => {
       logger.info("Trading paused via API");
       res.json({ status: "ok", message: "Trading paused" });
     } else {
-      res.status(400).json({ error: "Risk manager not available" });
+      res.status(400).json({ error: "Trading control not available" });
     }
   } catch (err) {
     logger.error(`pause-trading error: ${err.message}`);
@@ -1512,7 +1454,7 @@ app.post("/api/tier1/pause-trading", (_req, res) => {
   }
 });
 
-// POST /api/tier1/resume-trading - Resume trading via risk manager
+// POST /api/tier1/resume-trading - Resume in PAPER
 app.post("/api/tier1/resume-trading", (_req, res) => {
   try {
     if (typeof resumeTrading === "function") {
@@ -1527,7 +1469,7 @@ app.post("/api/tier1/resume-trading", (_req, res) => {
         });
       }
     } else {
-      res.status(400).json({ error: "Risk manager not available" });
+      res.status(400).json({ error: "Trading control not available" });
     }
   } catch (err) {
     logger.error(`resume-trading error: ${err.message}`);
@@ -1543,7 +1485,7 @@ app.post("/api/tier1/force-resume-trading", (_req, res) => {
       logger.info("Trading force resumed via API");
       res.json({ status: "ok", message: "Trading force resumed" });
     } else {
-      res.status(400).json({ error: "Risk manager not available" });
+      res.status(400).json({ error: "Trading control not available" });
     }
   } catch (err) {
     logger.error(`force-resume error: ${err.message}`);

@@ -258,6 +258,7 @@ function engine(calls) {
     ledger: {
       pending: () => [],
       dailyLossNative: () => BigNumber.from(0),
+      lossStreak: () => 0,
       write: async (r) => {
         records.push(r.status);
         calls.statuses = records;

@@ -197,6 +197,12 @@ function productionProfile(env = process.env) {
       32
     ),
     maxDailyLossNative: env.MAX_DAILY_LOSS_ETH || "0.02",
+    maxConsecutiveLosses: integer(
+      env.MAX_CONSECUTIVE_LOSSES || 3,
+      "MAX_CONSECUTIVE_LOSSES",
+      1,
+      50
+    ),
     backrun: {
       enabled: String(env.BACKRUN_ENABLED || "false").toLowerCase() === "true",
       borrowSymbols: backrunBorrowSymbols,

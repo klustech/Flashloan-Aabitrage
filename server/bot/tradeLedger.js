@@ -160,6 +160,28 @@ class TradeLedger {
       .filter((r) => r.mode === "LIVE" && r.status === "SUBMITTED")
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
+  // Consecutive losing LIVE settlements, newest first, among those updated
+  // at or after `since` (the moment LIVE was last started). A revert always
+  // costs gas, so it counts as a loss even without settled accounting.
+  lossStreak(since = 0) {
+    const settled = [...this.records.values()]
+      .filter(
+        (r) =>
+          r.mode === "LIVE" &&
+          (r.status === "INCLUDED" || r.status === "REVERTED") &&
+          r.updatedAt >= since
+      )
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    let streak = 0;
+    for (const r of settled) {
+      const lost =
+        r.status === "REVERTED" ||
+        (r.realizedNetNative !== undefined && bn(r.realizedNetNative).lt(0));
+      if (!lost) break;
+      streak++;
+    }
+    return streak;
+  }
   dailyLossNative(now = Date.now()) {
     let sum = bn(0);
     for (const r of this.records.values())

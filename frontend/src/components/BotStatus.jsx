@@ -158,10 +158,13 @@ export default function BotStatus({ compact = false }) {
               ["Trading state", status?.trading?.state],
               ["Last worker run", time(health?.lastRunAt)],
               ["Last successful cycle", time(health?.lastSuccessAt)],
-              ["Circuit breaker", health?.circuitBreaker?.state],
               [
-                "Consecutive failures",
-                number(health?.circuitBreaker?.consecutiveFailures),
+                "Loss limits",
+                health?.circuitBreaker?.reason || health?.circuitBreaker?.state,
+              ],
+              [
+                "Consecutive losses",
+                number(health?.circuitBreaker?.consecutiveLosses),
               ],
               ["Pending receipts", number(status?.summary?.pending)],
             ].map(([label, value]) => (

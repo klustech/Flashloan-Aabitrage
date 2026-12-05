@@ -1,12 +1,12 @@
 # Monitoring
 
-| Signal | Where | Act when |
-|---|---|---|
-| Liveness | `GET /healthz` | not 200 |
-| Prometheus metrics | `GET /metrics` | per alert rules |
-| Trading state, readiness | `GET /api/trading`, `/api/trading/readiness`, `/api/trading/paper-health` | unexpected state or readiness errors |
-| Backrun status and PAPER dashboard | `GET /api/backrun/status` → `dashboard` | see below |
-| Recent triggers, candidates, simulations | `GET /api/backrun/recent-triggers`, `/candidates`, `/simulations` | |
+| Signal                                   | Where                                                                     | Act when                             |
+| ---------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------ |
+| Liveness                                 | `GET /healthz`                                                            | not 200                              |
+| Prometheus metrics                       | `GET /metrics`                                                            | per alert rules                      |
+| Trading state, readiness                 | `GET /api/trading`, `/api/trading/readiness`, `/api/trading/paper-health` | unexpected state or readiness errors |
+| Backrun status and PAPER dashboard       | `GET /api/backrun/status` → `dashboard`                                   | see below                            |
+| Recent triggers, candidates, simulations | `GET /api/backrun/recent-triggers`, `/candidates`, `/simulations`         |                                      |
 
 All `/api` routes require `x-api-key`.
 
@@ -31,3 +31,8 @@ All `/api` routes require `x-api-key`.
 - `relays[url].submissionErrors`, `inclusionRate`, `lastError` per relay.
 - Pending submissions (`summary.pending`) never exceed 1.
 - Daily realised loss against `MAX_DAILY_LOSS_ETH`.
+- Loss limits (`GET /api/circuit-breaker`, the `consecutive_failures` gauge):
+  consecutive losing LIVE settlements since LIVE was last started, against
+  `MAX_CONSECUTIVE_LOSSES` (default 3). Reaching it pauses trading and
+  increments `circuit_breaker_triggered_total`; investigate before resuming
+  and re-arming, which starts a fresh count.

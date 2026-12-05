@@ -1,5 +1,6 @@
 const { utils } = require("ethers");
 const { assertLiveAllowed } = require("../config/paperPolicy");
+const { assertWithinLossLimits } = require("./lossLimits");
 const { bn, serialize } = require("./units");
 const { executionGuard } = require("../risk/executionGuard");
 const { validateBundleSimulation } = require("../execution/flashbots");
@@ -84,12 +85,11 @@ class ExecutionEngine {
         throw new Error("Insufficient signer ETH for gas");
       if (await abortable(this.contract.paused(), signal))
         throw new Error("Contract paused");
-      if (
-        this.ledger
-          .dailyLossNative()
-          .gte(utils.parseEther(this.profile.maxDailyLossNative))
-      )
-        throw new Error("Daily loss limit reached");
+      assertWithinLossLimits({
+        ledger: this.ledger,
+        profile: this.profile,
+        state: this.state,
+      });
       if (this.ledger.pending().length)
         throw new Error("Pending submission must settle first");
       checkSignal(signal);

@@ -235,12 +235,6 @@ export const getCircuitBreakerStatus = async () => {
   return response.data;
 };
 
-// Reset circuit breaker
-export const resetCircuitBreaker = async () => {
-  const response = await API.post("/api/circuit-breaker/reset");
-  return response.data;
-};
-
 // Get timelock operations
 export const getTimelockOperations = async () => {
   const response = await API.get("/api/timelock/operations");
@@ -314,21 +308,7 @@ export const getTier1Status = async () => {
   return response.data;
 };
 
-// Get risk manager performance report
-export const getRiskReport = async () => {
-  const response = await API.get("/api/tier1/risk-report");
-  return response.data;
-};
-
-// Get recent risk alerts
-export const getRiskAlerts = async (limit = 50) => {
-  const response = await API.get("/api/tier1/risk-alerts", {
-    params: { limit },
-  });
-  return response.data;
-};
-
-// Pause trading via risk manager
+// Pause trading
 export const pauseTrading = async (reason) => {
   const response = await API.post("/api/tier1/pause-trading", { reason });
   return response.data;

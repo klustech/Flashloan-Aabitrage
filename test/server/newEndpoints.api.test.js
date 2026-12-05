@@ -340,7 +340,7 @@ describe("New API Endpoints", function () {
           .set("x-api-key", "test-api-key");
 
         expect(res.status).to.equal(200);
-        expect(res.body).to.have.property("circuitBreaker");
+        expect(res.body.circuitBreaker).to.include({ state: "OK" });
         expect(res.body).to.have.property("services");
       });
     });
@@ -351,24 +351,26 @@ describe("New API Endpoints", function () {
   // ─────────────────────────────────────────────────────────────────────────────
   describe("Circuit Breaker API", () => {
     describe("GET /api/circuit-breaker", () => {
-      it("returns circuit breaker state", async () => {
+      it("returns the ledger-derived LIVE loss limits", async () => {
         const res = await request(app)
           .get("/api/circuit-breaker")
           .set("x-api-key", "test-api-key");
 
         expect(res.status).to.equal(200);
-        expect(res.body).to.have.property("state");
+        expect(res.body).to.include({ state: "OK", canTrade: true });
+        expect(res.body).to.have.property("consecutiveLosses", 0);
+        expect(res.body).to.have.property("maxConsecutiveLosses");
+        expect(res.body).to.have.property("dailyLossNative");
       });
     });
 
     describe("POST /api/circuit-breaker/reset", () => {
-      it("resets circuit breaker", async () => {
+      it("is gone: re-arming LIVE starts a fresh loss streak", async () => {
         const res = await request(app)
           .post("/api/circuit-breaker/reset")
           .set("x-api-key", "test-api-key");
 
-        expect(res.status).to.equal(200);
-        expect(res.body).to.have.property("state");
+        expect(res.status).to.equal(404);
       });
     });
   });

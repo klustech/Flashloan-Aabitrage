@@ -242,17 +242,17 @@ const flashbotsRetries = new promClient.Counter({
   registers: [register],
 });
 
-// ─── Circuit Breaker Metrics ────────────────────────────────────────────────
+// ─── LIVE loss limits (server/bot/lossLimits.js) ─────────────────────────────
 
 const circuitBreakerTriggered = new promClient.Counter({
   name: "circuit_breaker_triggered_total",
-  help: "Number of times circuit breaker was triggered",
+  help: "Number of times the consecutive LIVE loss limit paused trading",
   registers: [register],
 });
 
 const consecutiveFailures = new promClient.Gauge({
   name: "consecutive_failures",
-  help: "Current count of consecutive negative PnL cycles",
+  help: "Current consecutive losing LIVE settlements since LIVE was started",
   registers: [register],
 });
 

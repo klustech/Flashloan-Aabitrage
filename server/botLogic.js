@@ -84,12 +84,6 @@ let connextAutoForwardEnabled = false;
 // Imports: Tier-1 Competitive Features
 // ─────────────────────────────────────────────────────────────────────────────
 const {
-  riskManager,
-  validateTrade,
-  recordTrade,
-  getPerformanceReport,
-} = require("./scripts/riskManager");
-const {
   rpcManager,
   initializeFromEnv: initRpcManager,
   getPrimaryProvider,
@@ -116,7 +110,6 @@ const { getMempoolMonitor } = require("./scripts/mempoolMonitor");
 
 // Tier-1 feature flags
 const ENABLE_MULTI_RELAY = process.env.MULTI_RELAY_ENABLED === "true";
-const ENABLE_RISK_MANAGER = process.env.RISK_MANAGER_ENABLED !== "false"; // Default enabled
 const ENABLE_INCREMENTAL_GRAPH =
   process.env.INCREMENTAL_GRAPH_ENABLED === "true";
 const ENABLE_MEMPOOL_MONITOR = false; // Disabled by the first production profile.
@@ -232,7 +225,6 @@ async function getDynamicSlippage() {
 // ─────────────────────────────────────────────────────────────────────────────
 const { getAllRoutes: routeFinder } = require("./scripts/routeFinder");
 const { buildArbitrageData } = require("./scripts/swapDataBuilder");
-const { getCircuitBreaker } = require("./scripts/circuitBreaker");
 const {
   findOptimalInput,
   v3VirtualReserves: ammV3VirtualReserves,
@@ -311,13 +303,6 @@ const logger = winston.createLogger({
     new winston.transports.Console(),
     new winston.transports.File({ filename: "bot.log" }),
   ],
-});
-
-// Off-chain circuit breaker — gates trading on cascading losses / failures.
-const circuitBreaker = getCircuitBreaker({
-  dailyDrawdownLimitDAI: parseFloat(
-    process.env.DAILY_DRAWDOWN_LIMIT_DAI || "500"
-  ),
 });
 
 // Helper wrapped with safeAsync using the configured logger
@@ -768,8 +753,6 @@ async function simulateAndExecuteArbChain(
   if (chain !== "ethereum")
     throw new Error("Production execution is Ethereum-only");
   const coordinator = require("./bot/coordinator").getCoordinator();
-  const cb = circuitBreaker.canTrade();
-  if (!cb.allowed) return { executed: false, reason: cb.reason };
   const result = await coordinator.cycle(options);
   arbAttempts.inc();
   if (result.executed) arbSuccess.inc();
@@ -1189,21 +1172,15 @@ module.exports.getSubscriptionStats = getSubscriptionStats;
 // Tier-1 Feature Exports and Initialization
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Risk manager exports
-module.exports.getRiskReport = getPerformanceReport;
-module.exports.pauseTrading = () => {
-  require("./bot/stateMachine").tradingState.pause();
-  return riskManager.pause("Manual pause requested");
-};
+// Pause and resume act on the trading state machine. Loss limits live in
+// server/bot/lossLimits.js and are enforced by both execution engines.
+module.exports.pauseTrading = () =>
+  require("./bot/stateMachine").tradingState.pause("Manual pause requested");
 module.exports.resumeTrading = () => {
   require("./bot/stateMachine").tradingState.paper();
-  return riskManager.resume();
+  return true;
 };
-module.exports.forceResumeTrading = () => {
-  require("./bot/stateMachine").tradingState.paper();
-  return riskManager.forceResume();
-};
-module.exports.getRiskAlerts = () => riskManager.getAlerts();
+module.exports.forceResumeTrading = module.exports.resumeTrading;
 
 // Multi-relay exports
 module.exports.getRelayStats = getRelayStats;
@@ -1214,7 +1191,6 @@ module.exports.getGraphStats = getGraphStats;
 // Feature flags export
 module.exports.getTier1FeatureStatus = () => ({
   multiRelay: ENABLE_MULTI_RELAY,
-  riskManager: ENABLE_RISK_MANAGER,
   incrementalGraph: ENABLE_INCREMENTAL_GRAPH,
   mempoolMonitor: ENABLE_MEMPOOL_MONITOR,
   dynamicTips: ENABLE_DYNAMIC_TIPS,
@@ -1239,7 +1215,6 @@ async function initializeTier1Features(provider) {
   const results = {
     rpcManager: false,
     mempoolMonitor: false,
-    riskManager: false,
   };
 
   // Initialize RPC manager with failover
@@ -1286,12 +1261,6 @@ async function initializeTier1Features(provider) {
     } catch (err) {
       logger.warn(`[Tier1] Mempool monitor init failed: ${err.message}`);
     }
-  }
-
-  // Risk manager is already initialized as singleton
-  if (ENABLE_RISK_MANAGER) {
-    results.riskManager = true;
-    logger.info("[Tier1] Risk manager enabled");
   }
 
   logger.info(

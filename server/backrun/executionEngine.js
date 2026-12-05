@@ -1,5 +1,6 @@
 const { utils } = require("ethers");
 const { assertLiveAllowed } = require("../config/paperPolicy");
+const { assertWithinLossLimits } = require("../bot/lossLimits");
 const { executionGuard } = require("../risk/executionGuard");
 const { validateBackrunBundleSimulation } = require("../execution/flashbots");
 const { validateRaw } = require("./rawTransaction");
@@ -75,12 +76,11 @@ class BackrunExecutionEngine {
       // a different pending execution blocks this one.
       if (this.ledger.pending().some((r) => r.id !== prepared.executionId))
         throw new Error("Pending submission must settle first");
-      if (
-        this.ledger
-          .dailyLossNative()
-          .gte(utils.parseEther(this.profile.maxDailyLossNative))
-      )
-        throw new Error("Daily loss limit reached");
+      assertWithinLossLimits({
+        ledger: this.ledger,
+        profile: this.profile,
+        state: this.state,
+      });
       checkSignal(signal);
       if (!this.state.canSign(revision))
         throw abortError("Backrun mode changed");

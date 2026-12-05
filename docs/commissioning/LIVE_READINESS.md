@@ -28,6 +28,7 @@ review all pass. Limits:
 - one transaction in flight (enforced: a pending submission blocks signing);
 - private relays only, no public fallback (`ALLOW_PUBLIC_MEMPOOL_FALLBACK=false`);
 - daily loss limit near zero (`MAX_DAILY_LOSS_ETH`);
+- pause after a short run of losing settlements (`MAX_CONSECUTIVE_LOSSES`, default 3);
 - operator present, manual kill switch (`pause()` and API stop) ready.
 
 ## What still cannot be proven before LIVE
