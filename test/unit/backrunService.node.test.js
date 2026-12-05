@@ -262,3 +262,31 @@ test("profit below the floor in the ordered simulation trips as a divergence", a
   assert.equal(f.service.closed, true);
   assert.equal(f.service.circuitReason, "backrun_prediction_or_relay_mismatch");
 });
+test("no decision is recorded after the trigger expires during settlement checks", async () => {
+  // Expiry used to be checked before settlement parsing and T7 stamped after,
+  // so a slow host could record a decision past maxTriggerAgeMs.
+  const f = fixture(),
+    trigger = { hash: h(2), source: "custom", receivedAt: Date.now() };
+  const parse = f.coordinator.contract.interface.parseLog,
+    realNow = Date.now;
+  f.coordinator.contract.interface.parseLog = (log) => {
+    Date.now = () => trigger.receivedAt + 8001;
+    return parse(log);
+  };
+  const row = await f.ledger.write({
+    id: "late",
+    triggerHash: trigger.hash,
+    triggerSource: "custom",
+    status: "DETECTED",
+    mode: "PAPER",
+  });
+  try {
+    await f.service.process({ trigger, row });
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal(f.ledger.recent()[0].status, "REJECTED");
+  assert.match(f.ledger.recent()[0].rejectionReason, /expired before decision/);
+  assert.equal(Number.isFinite(f.service.stageClocks.at(-1).clock.T7), false);
+  assert.equal(f.counters().evidenceRows, 0);
+});

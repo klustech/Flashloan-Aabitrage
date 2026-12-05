@@ -379,7 +379,13 @@ class BackrunService {
             throw divergenceError(
               "Ordered bundle settlement does not meet profit floor"
             );
-          mark("T7");
+          // Check expiry against the very timestamp recorded as the decision
+          // (T7). Settlement checks run after the earlier expiry check, so a
+          // slow host could otherwise record a decision past the trigger's age.
+          const decidedAt = Date.now() - trigger.receivedAt;
+          if (decidedAt > this.profile.backrun.maxTriggerAgeMs)
+            throw abortError("Trigger expired before decision");
+          clock.T7 = decidedAt;
           saved = await this.ledger.write({
             ...saved,
             status: "SIMULATED",
