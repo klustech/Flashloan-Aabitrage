@@ -10,10 +10,10 @@ The following observations came from the project's local validation and PAPER en
 
 Two selected historical replay runs were reviewed:
 
-| Run | Triggers | Positive CAPITAL candidates | Positive FLASH_LOAN candidates | Best FLASH_LOAN simulated result |
-|---|---:|---:|---:|---:|
-| 5 October 2026 | 42 evaluated | 3 | 2 | approximately +0.003045931 ETH |
-| 24 October 2026 | 40 evaluated from 42 attempted | 3 | 2 | approximately +0.003047391 ETH |
+| Run             |                       Triggers | Positive CAPITAL candidates | Positive FLASH_LOAN candidates | Best FLASH_LOAN simulated result |
+| --------------- | -----------------------------: | --------------------------: | -----------------------------: | -------------------------------: |
+| 5 October 2026  |                   42 evaluated |                           3 |                              2 |   approximately +0.003045931 ETH |
+| 24 October 2026 | 40 evaluated from 42 attempted |                           3 |                              2 |   approximately +0.003047391 ETH |
 
 The 24 October run also had two unresolved failures. These were selected historical studies, not an unbiased continuous benchmark. A positive simulated result is conditional on the replay inputs, transaction ordering, state, gas and fee assumptions used by that run. It is not a realised wallet profit and must not be projected as a live return.
 
