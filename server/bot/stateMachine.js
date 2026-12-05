@@ -35,6 +35,12 @@ class TradingStateMachine {
   stop() {
     return this.set("STOPPED");
   }
+  // Leave LIVE for PAPER so new settings need a fresh explicit arm. PAUSED and
+  // STOPPED are operator decisions and stay as they are.
+  disarmLive(reason = "Settings changed") {
+    if (this.state.startsWith("LIVE")) return this.set("PAPER", reason);
+    return this.snapshot();
+  }
   pause(reason = "Operator pause") {
     return this.set("PAUSED", reason);
   }

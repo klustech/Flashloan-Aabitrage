@@ -6,6 +6,7 @@
  */
 
 const { ethers } = require("ethers");
+const { parseMonitoringConfig } = require("../utils/connextMonitoringSchema");
 const axios = require("axios");
 
 // Import event bus for alerts
@@ -778,7 +779,8 @@ function getMonitoringStatus() {
  * Update monitoring configuration
  * @param {Object} newConfig - New monitoring settings
  */
-function updateMonitoringConfig(newConfig) {
+function updateMonitoringConfig(rawConfig) {
+  const newConfig = parseMonitoringConfig(rawConfig);
   const restartNeeded =
     newConfig.monitoringIntervalMs !== undefined &&
     newConfig.monitoringIntervalMs !== config.monitoringIntervalMs;

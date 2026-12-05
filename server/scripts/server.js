@@ -43,6 +43,7 @@ const {
   settingsUpdateSchema,
   settingsDefaults,
   formatValidationErrors,
+  borrowRangeProblem,
 } = require("../utils/settingsSchema");
 // Shared Prometheus metrics (registry + concrete instruments)
 const {
@@ -147,6 +148,8 @@ const {
   getTier1FeatureStatus,
   initializeTier1Features,
 } = loadBotLogic();
+
+const { parseMonitoringConfig } = require("../utils/connextMonitoringSchema");
 
 // Connext monitoring functions (direct import to avoid circular deps)
 const loadConnextMonitoring = () => {
@@ -304,21 +307,14 @@ const DAI_ADDRESS = process.env.TOKENS_DAI;
 const WETH_ADDRESS = process.env.TOKENS_WETH;
 
 const { promises: fsPromises, constants: fsConstants } = fs;
-const LOGS_BASE_DIR = path.resolve(__dirname, "../../");
-
+// Only the two logs this process family writes (winston "bot.log" and
+// "server.log", relative to the working directory) can be read. Resolving an
+// arbitrary name under a base directory would expose .env and keys.
+const READABLE_LOGS = new Set(["bot.log", "server.log"]);
 const sanitizeLogPath = (requestedPath = "bot.log") => {
-  const normalized = path.normalize(String(requestedPath));
-  const resolved = path.resolve(LOGS_BASE_DIR, normalized);
-  if (
-    !resolved.startsWith(LOGS_BASE_DIR + path.sep) &&
-    resolved !== LOGS_BASE_DIR
-  ) {
-    throw new Error("invalid log path");
-  }
-  if (resolved === LOGS_BASE_DIR) {
-    throw new Error("log path must reference a file");
-  }
-  return resolved;
+  const name = String(requestedPath);
+  if (!READABLE_LOGS.has(name)) throw new Error("log file not allowed");
+  return path.resolve(process.cwd(), name);
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -663,7 +659,7 @@ async function runArbWithTimeout(useFlashbots, contextLabel, scanOptions = {}) {
     recordWorkerState({
       running: false,
       lastErrorAt: Date.now(),
-      lastErrorMessage: err.message,
+      lastErrorMessage: redactUrls(err.message),
       lastTimeoutAt: isTimeout ? Date.now() : workerStatus.lastTimeoutAt,
     });
     if (isTimeout) {
@@ -691,6 +687,10 @@ async function runArbWithTimeout(useFlashbots, contextLabel, scanOptions = {}) {
     arbPromise.catch(() => {});
   }
 }
+
+// Provider errors embed the RPC URL, and with it the API key.
+const redactUrls = (message) =>
+  String(message ?? "").replace(/[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, "<url>");
 
 const getHealthStatus = () => {
   const now = Date.now();
@@ -821,26 +821,6 @@ app.get(
       err.statusCode = 500;
       err.publicMessage = "failed to fetch market data";
       err.metricReason = err.metricReason || "market_data_error";
-      throw err;
-    }
-  })
-);
-
-// GET /api/bot-logs
-// Returns the contents of bot.log as a JSON array
-app.get(
-  "/api/bot-logs",
-  withErrorBoundary("bot_logs", (_req, res) => {
-    try {
-      const logs = fs
-        .readFileSync("bot.log", "utf-8")
-        .split("\n")
-        .filter(Boolean);
-      res.json(logs);
-    } catch (err) {
-      err.statusCode = 500;
-      err.publicMessage = "failed to read bot.log";
-      err.metricReason = err.metricReason || "bot_log_error";
       throw err;
     }
   })
@@ -1224,6 +1204,15 @@ app.post(
       }
 
       const nextSettings = { ...botSettings, ...updates };
+      const rangeProblem = borrowRangeProblem(nextSettings);
+      if (rangeProblem) {
+        const rangeError = new Error("Invalid settings");
+        rangeError.statusCode = 400;
+        rangeError.publicMessage = "Invalid settings";
+        rangeError.details = { fieldErrors: {}, formErrors: [rangeProblem] };
+        rangeError.metricReason = "settings_validation";
+        throw rangeError;
+      }
       if (!savePersistedSettings(nextSettings))
         throw new Error("Settings persistence failed");
       botSettings = nextSettings;
@@ -1245,8 +1234,10 @@ app.post(
           overrides.minBorrowAmount = String(updates.minBorrowAmount);
         if (updates.simulationInputAmount !== undefined)
           overrides.maxBorrowAmount = String(updates.simulationInputAmount);
-        tradingState.paper(); // Changed settings require fresh explicit LIVE arming.
       }
+      // Changed settings require a fresh explicit LIVE arm. This must not
+      // resume a PAUSED or STOPPED bot.
+      tradingState.disarmLive("Settings changed");
       // Persist settings to disk
       logger.info(`Settings updated: ${JSON.stringify(botSettings)}`);
       res.json({ status: "ok", settings: botSettings, persisted: true });
@@ -1291,31 +1282,12 @@ app.post(
 app.get(
   "/healthz",
   withErrorBoundary("healthz", (_req, res) => {
-    res.json(getHealthStatus());
+    // Unauthenticated probe: status only. Error text (which can carry provider
+    // URLs) is served on the authenticated /api/bot-status.
+    const { lastErrorMessage: _omitted, ...status } = getHealthStatus();
+    res.json(status);
   })
 );
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Centralized error handler
-// ─────────────────────────────────────────────────────────────────────────────
-app.use((err, req, res, next) => {
-  if (res.headersSent) {
-    return next(err);
-  }
-
-  const status = err.statusCode || err.status || 500;
-  const message =
-    status >= 500
-      ? err.publicMessage || "Internal Server Error"
-      : err.publicMessage || err.message;
-
-  const payload = { error: message };
-  if (err.details) {
-    payload.details = err.details;
-  }
-
-  res.status(status).json(payload);
-});
 
 // POST /api/rl/reset
 app.post("/api/rl/reset", (_req, res) => {
@@ -1738,11 +1710,9 @@ app.get("/api/connext/status", async (req, res) => {
 // POST /api/connext/forward
 app.post("/api/connext/forward", async (req, res) => {
   if (process.env.NODE_ENV !== "test")
-    return res
-      .status(409)
-      .json({
-        error: "Cross-chain forwarding disabled in the production profile",
-      });
+    return res.status(409).json({
+      error: "Cross-chain forwarding disabled in the production profile",
+    });
   try {
     const { token, amount } = req.body;
 
@@ -1831,10 +1801,15 @@ app.post("/api/connext/monitoring/stop", async (_req, res) => {
 // POST /api/connext/monitoring/config - Update monitoring configuration
 app.post("/api/connext/monitoring/config", async (req, res) => {
   try {
-    const newConfig = req.body;
-    const status = updateConnextMonitoringConfig(newConfig);
+    // Validated here too: in test mode, or if the client failed to load, the
+    // monitoring functions are stubs that would accept anything.
+    const status = updateConnextMonitoringConfig(
+      parseMonitoringConfig(req.body)
+    );
     res.json({ message: "Configuration updated", ...status });
   } catch (err) {
+    if (err.statusCode === 400)
+      return res.status(400).json({ error: err.message, details: err.details });
     logger.error(`connext monitoring config error: ${err.message}`);
     res.status(500).json({ error: "failed to update monitoring config" });
   }
@@ -2017,15 +1992,35 @@ function startArbitrageScheduler() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Serve React front-end build
+// Unmatched routes
 // ─────────────────────────────────────────────────────────────────────────────
-const buildPath = path.join(__dirname, "../../frontend/build");
-if (process.env.NODE_ENV !== "test") {
-  app.use(express.static(buildPath));
-  app.get("/{*path}", (_req, res) =>
-    res.sendFile(path.join(buildPath, "index.html"))
-  );
-}
+// The dashboard is served by frontend/server.js, not by this API: every
+// request here needs the API key, so a browser could never load a page. An
+// unknown path is a JSON 404, never an HTML page with status 200.
+app.use((_req, res) => res.status(404).json({ error: "Not found" }));
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Centralized error handler
+// ─────────────────────────────────────────────────────────────────────────────
+// Registered after every route so all of them share it.
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  const status = err.statusCode || err.status || 500;
+  const message =
+    status >= 500
+      ? err.publicMessage || "Internal Server Error"
+      : err.publicMessage || err.message;
+
+  const payload = { error: message };
+  if (err.details) {
+    payload.details = err.details;
+  }
+
+  res.status(status).json(payload);
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // WebSocket Server for Real-Time Updates
@@ -2269,6 +2264,7 @@ if (require.main === module) {
 module.exports = {
   app,
   start,
+  redactUrls,
   // WebSocket broadcast functions for real-time updates
   broadcastOpportunity,
   broadcastPriceUpdate,
