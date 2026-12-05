@@ -43,34 +43,37 @@ test("run-bot entry point", { concurrency: false }, async (t) => {
     }
   });
 
-  await t.test("runs configured number of cycles and returns last result", async () => {
-    const calls = [];
-    const responses = [
-      { executed: false, estimatedProfitInDai: ethers.BigNumber.from(0) },
-      { executed: true, estimatedProfitInDai: ethers.BigNumber.from(42) },
-    ];
+  await t.test(
+    "runs configured number of cycles and returns last result",
+    async () => {
+      const calls = [];
+      const responses = [
+        { executed: false, estimatedProfitInDai: ethers.BigNumber.from(0) },
+        { executed: true, estimatedProfitInDai: ethers.BigNumber.from(42) },
+      ];
 
-    require.cache[botLogicPath].exports.simulateAndExecuteArb = async (
-      useFlashbots
-    ) => {
-      calls.push(useFlashbots);
-      return responses.shift();
-    };
+      require.cache[botLogicPath].exports.simulateAndExecuteArb = async (
+        useFlashbots
+      ) => {
+        calls.push(useFlashbots);
+        return responses.shift();
+      };
 
-    const { runBot } = require(runBotPath);
-    const result = await runBot({
-      maxCycles: 2,
-      pollIntervalMs: 0,
-      useFlashbots: false,
-    });
+      const { runBot } = require(runBotPath);
+      const result = await runBot({
+        maxCycles: 2,
+        pollIntervalMs: 0,
+        useFlashbots: false,
+      });
 
-    assert.deepEqual(calls, [false, false]);
-    assert.deepEqual(result, {
-      executed: true,
-      estimatedProfitInDai: ethers.BigNumber.from(42),
-    });
-    assert.equal(responses.length, 0);
-  });
+      assert.deepEqual(calls, [false, false]);
+      assert.deepEqual(result, {
+        executed: true,
+        estimatedProfitInDai: ethers.BigNumber.from(42),
+      });
+      assert.equal(responses.length, 0);
+    }
+  );
 });
 
 test("run-backtest entry point", { concurrency: false }, async (t) => {
@@ -129,48 +132,51 @@ test("run-backtest entry point", { concurrency: false }, async (t) => {
     }
   });
 
-  await t.test("fetches routes and invokes backtestArbitrage with resolved options", async () => {
-    const routes = [{ id: "route-1" }];
-    const summary = {
-      tradeCount: 2,
-      totalProfit: ethers.utils.parseEther("1.25"),
-    };
-    let received;
+  await t.test(
+    "fetches routes and invokes backtestArbitrage with resolved options",
+    async () => {
+      const routes = [{ id: "route-1" }];
+      const summary = {
+        tradeCount: 2,
+        totalProfit: ethers.utils.parseEther("1.25"),
+      };
+      let received;
 
-    require.cache[botLogicPath].exports.getAllRoutes = async (chain) => {
-      assert.equal(chain, "ethereum");
-      return routes;
-    };
+      require.cache[botLogicPath].exports.getAllRoutes = async (chain) => {
+        assert.equal(chain, "ethereum");
+        return routes;
+      };
 
-    require.cache[backtestPath].exports.backtestArbitrage = async (
-      start,
-      end,
-      providedRoutes,
-      options
-    ) => {
-      received = { start, end, providedRoutes, options };
-      return summary;
-    };
+      require.cache[backtestPath].exports.backtestArbitrage = async (
+        start,
+        end,
+        providedRoutes,
+        options
+      ) => {
+        received = { start, end, providedRoutes, options };
+        return summary;
+      };
 
-    const { runBacktest } = require(runBacktestPath);
-    const result = await runBacktest({
-      startBlock: 1,
-      endBlock: 2,
-      borrowAmount: ethers.utils.parseEther("5"),
-      slippageBips: 25,
-    });
-
-    assert.deepEqual(received, {
-      start: 1,
-      end: 2,
-      providedRoutes: routes,
-      options: {
+      const { runBacktest } = require(runBacktestPath);
+      const result = await runBacktest({
+        startBlock: 1,
+        endBlock: 2,
         borrowAmount: ethers.utils.parseEther("5"),
         slippageBips: 25,
-      },
-    });
-    assert.deepEqual(result, summary);
-  });
+      });
+
+      assert.deepEqual(received, {
+        start: 1,
+        end: 2,
+        providedRoutes: routes,
+        options: {
+          borrowAmount: ethers.utils.parseEther("5"),
+          slippageBips: 25,
+        },
+      });
+      assert.deepEqual(result, summary);
+    }
+  );
 
   await t.test("supports overriding routes directly", async () => {
     const routes = [{ id: "manual" }];
