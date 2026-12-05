@@ -58,7 +58,8 @@
     "backrun:validate:fresh-clone": "node scripts/backrun-fresh-clone-check.js",
     "test:fork:local": "node scripts/run-core-tests.js --fork",
     "test:contracts": "node scripts/run-core-tests.js --hardhat",
-    "backrun:executor-code-hash": "node scripts/backrun-executor-code-hash.js"
+    "backrun:executor-code-hash": "node scripts/backrun-executor-code-hash.js",
+    "lint:sol": "solhint --disc \"contracts/**/*.sol\""
   },
   "keywords": [],
   "author": "",
@@ -84,6 +85,7 @@
     "js-yaml": "^4.3.2",
     "mocha": "^11.0.1",
     "solc": "0.8.20",
+    "solhint": "^6.2.5",
     "solidity-coverage": "^0.8.16",
     "supertest": "^7.1.4"
   },
@@ -108,7 +110,7 @@
     "simple-statistics": "^7.8.8",
     "technicalindicators": "^3.1.0",
     "winston": "^3.17.0",
-    "ws": "^8.11.0",
+    "ws": "^8.23.1",
     "zod": "^4.1.12"
   },
   "overrides": {
