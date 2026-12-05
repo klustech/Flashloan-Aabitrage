@@ -4,15 +4,15 @@ Every gate below blocks. Nothing in the security or test path is wrapped in
 `|| true` or `continue-on-error`. The only advisory jobs left are coverage
 upload and Solhint style lint, which have no security role.
 
-| Gate | Where | Fails when |
-|---|---|---|
-| Production core | `production-core.yml` (push, PR, reused by deploy) | Any core Node, Hardhat, frontend test or build fails; PostgreSQL persistence check fails |
-| Slither | `security-gates.yml` | Any High-impact finding outside `contracts/mocks` |
-| Dependency audit | `security-gates.yml` → `scripts/audit-gate.js` | A high/critical production advisory (root, `server`, `frontend`) is not in `security/audit-exceptions.json`, or its `reviewBy` date has passed |
-| Production deploy | `deploy-production.yml` | Run from any ref other than `main`; production core or security gates fail on the deployed commit |
-| Backrun validation | `backrun-validation.yml` (push, PR) | Compile, core tests, Hardhat (incl. adversarial executor suite), validation module tests, failure injection, restart recovery or the controlled Anvil fork tests fail |
-| Validated commit | `scripts/deploy-production.js` | No passing local validation report (`npm run backrun:validate-local`) for the exact commit, compiler and executor build being deployed |
-| Production rollout | `deploy-production.yml` | Never runs in the same run as a contract deployment. Apply the uploaded `runtime/deployment.json` to production config, then dispatch again with `skip_contract_deploy=true` |
+| Gate               | Where                                              | Fails when                                                                                                                                                                   |
+| ------------------ | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Production core    | `production-core.yml` (push, PR, reused by deploy) | Any core Node, Hardhat, frontend test or build fails; PostgreSQL persistence check fails                                                                                     |
+| Slither            | `security-gates.yml`                               | Any High-impact finding outside `contracts/mocks`                                                                                                                            |
+| Dependency audit   | `security-gates.yml` → `scripts/audit-gate.js`     | A high/critical production advisory (root, `server`, `frontend`) is not in `security/audit-exceptions.json`, or its `reviewBy` date has passed                               |
+| Production deploy  | `deploy-production.yml`                            | Run from any ref other than `main`; production core or security gates fail on the deployed commit                                                                            |
+| Backrun validation | `backrun-validation.yml` (push, PR)                | Compile, core tests, Hardhat (incl. adversarial executor suite), validation module tests, failure injection, restart recovery or the controlled Anvil fork tests fail        |
+| Validated commit   | `scripts/deploy-production.js`                     | No passing local validation report (`npm run backrun:validate-local`) for the exact commit, compiler and executor build being deployed                                       |
+| Production rollout | `deploy-production.yml`                            | Never runs in the same run as a contract deployment. Apply the uploaded `runtime/deployment.json` to production config, then dispatch again with `skip_contract_deploy=true` |
 
 ## Deployment vs LIVE authorization
 

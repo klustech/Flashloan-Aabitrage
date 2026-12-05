@@ -25,16 +25,16 @@ and readers refuse a mismatch.
 
 ## Files
 
-| File | Producer | Consumer |
-|---|---|---|
-| `runtime/backrun/validation/*.json` | validation gates | `local-validation-report.json` |
-| `runtime/backrun/validation/local-validation-report.json` | `backrun:validate:report` | PAPER preflight, production deploy, commissioning report |
-| `runtime/backrun/local-executor-{sweep,batch}.json` | historical replay | economic and latency gates |
-| replay proof, benchmark, capital/flash fork proofs | `backrun:replay`, `backrun:benchmark` | commissioning report |
-| `runtime/backrun/burn-in.json` | PAPER service | projection, commissioning report |
-| `runtime/backrun/economic-projection.json` | `backrun:projection` | commissioning report |
-| `runtime/backrun/risk-review.json` | operator | commissioning report |
-| commissioning report | `backrun:commission` | LIVE readiness |
+| File                                                      | Producer                              | Consumer                                                 |
+| --------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------- |
+| `runtime/backrun/validation/*.json`                       | validation gates                      | `local-validation-report.json`                           |
+| `runtime/backrun/validation/local-validation-report.json` | `backrun:validate:report`             | PAPER preflight, production deploy, commissioning report |
+| `runtime/backrun/local-executor-{sweep,batch}.json`       | historical replay                     | economic and latency gates                               |
+| replay proof, benchmark, capital/flash fork proofs        | `backrun:replay`, `backrun:benchmark` | commissioning report                                     |
+| `runtime/backrun/burn-in.json`                            | PAPER service                         | projection, commissioning report                         |
+| `runtime/backrun/economic-projection.json`                | `backrun:projection`                  | commissioning report                                     |
+| `runtime/backrun/risk-review.json`                        | operator                              | commissioning report                                     |
+| commissioning report                                      | `backrun:commission`                  | LIVE readiness                                           |
 
 The commissioning report requires matching fingerprints on every input, a
 passing local validation report for the running code, PAPER passed, both fork

@@ -14,13 +14,13 @@ environment refuses `PRIVATE_KEY`. `RELAY_AUTH_PRIVATE_KEY` may exist for relay
 identity only: it signs request headers, never transactions, must differ from
 any execution key and must never hold ETH.
 
-| PAPER proves | PAPER does not prove |
-|---|---|
-| live order-flow visibility | builder win rate |
-| live trigger frequency | actual block inclusion |
-| live latency | realised live P&L |
-| real current-state economics | competitor behaviour |
-| operational continuity, simulation stability | |
+| PAPER proves                                 | PAPER does not prove   |
+| -------------------------------------------- | ---------------------- |
+| live order-flow visibility                   | builder win rate       |
+| live trigger frequency                       | actual block inclusion |
+| live latency                                 | realised live P&L      |
+| real current-state economics                 | competitor behaviour   |
+| operational continuity, simulation stability |                        |
 
 ## Entry
 
@@ -56,18 +56,18 @@ are never stored.
 The 7-day clock resets, with the reason recorded, when (checked in this order
 on every 5 s heartbeat):
 
-| Rule | Reason |
-|---|---|
-| mode leaves PAPER | `left_paper_mode` |
-| any trade signature | `signing_occurred` |
-| any submission | `submission_occurred` |
-| no heartbeat for 30 s (process stopped, laptop slept) | `process_stopped` |
-| service circuit breaker tripped | `circuit_breaker:<reason>` |
-| observer stopped | `observer_stopped` |
-| database unavailable (production) | `database_unavailable` |
-| no new chain head for 60 s | `chain_heads_stalled` |
-| order-flow source disconnected for more than 60 s | `orderflow_disconnected` |
-| profile fingerprint changed (risk limits, routers, operator, executor address or code hash, order-flow source, funding policy …) | `configuration_changed` |
+| Rule                                                                                                                             | Reason                     |
+| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| mode leaves PAPER                                                                                                                | `left_paper_mode`          |
+| any trade signature                                                                                                              | `signing_occurred`         |
+| any submission                                                                                                                   | `submission_occurred`      |
+| no heartbeat for 30 s (process stopped, laptop slept)                                                                            | `process_stopped`          |
+| service circuit breaker tripped                                                                                                  | `circuit_breaker:<reason>` |
+| observer stopped                                                                                                                 | `observer_stopped`         |
+| database unavailable (production)                                                                                                | `database_unavailable`     |
+| no new chain head for 60 s                                                                                                       | `chain_heads_stalled`      |
+| order-flow source disconnected for more than 60 s                                                                                | `orderflow_disconnected`   |
+| profile fingerprint changed (risk limits, routers, operator, executor address or code hash, order-flow source, funding policy …) | `configuration_changed`    |
 
 A source outage up to 60 s is tolerated and counted in `sourceDisconnects`.
 Transient RPC errors are counted in `rpcErrors` and never reset the window:
@@ -87,7 +87,7 @@ failed call.
 ## Rejection taxonomy
 
 Every rejection maps to one code (`server/backrun/rejectionTaxonomy.js`), so
-the dashboard answers *why are we not trading?*:
+the dashboard answers _why are we not trading?_:
 
 `TRIGGER_UNSUPPORTED`, `TRIGGER_STALE`, `TRIGGER_REPLACED`, `STATE_MISMATCH`,
 `NO_AFFECTED_POOL`, `NO_ROUTE`, `NO_POSITIVE_GROSS`, `FLASH_LIQUIDITY_LOW`,

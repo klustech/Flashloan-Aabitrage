@@ -267,13 +267,13 @@ Normalize and deduplicate candidate trigger transactions from any supported orde
 ```js
 {
   hash,
-  rawTx,              // required for LIVE bundle inclusion
-  source,             // public_pending | mev_share | custom
-  receivedAt,
-  targetBlock,
-  affectedPools,
-  affectedTokens,
-  metadata
+    rawTx, // required for LIVE bundle inclusion
+    source, // public_pending | mev_share | custom
+    receivedAt,
+    targetBlock,
+    affectedPools,
+    affectedTokens,
+    metadata;
 }
 ```
 
@@ -610,8 +610,8 @@ Legacy single-transaction usage remains supported through normalization.
 Required operations:
 
 ```js
-simulate([triggerRawTx, backrunSignedTx], targetBlock, stateBlock)
-submit(approved, [triggerRawTx, backrunSignedTx], targetBlock, guard)
+simulate([triggerRawTx, backrunSignedTx], targetBlock, stateBlock);
+submit(approved, [triggerRawTx, backrunSignedTx], targetBlock, guard);
 ```
 
 No public transaction submission fallback is permitted.

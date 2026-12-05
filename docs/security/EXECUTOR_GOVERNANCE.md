@@ -3,11 +3,11 @@
 `executorVersion = 4` splits authority so that a stolen bot key cannot take
 funds or change where funds go.
 
-| Role | Holder | Can |
-|---|---|---|
-| Executor (`executors[addr]`) | Hot bot key (`OPERATOR_ADDRESS`, signs with `PRIVATE_KEY`) | `initiateFlashLoan`, `executeCapitalArbitrage` (profit-or-revert, approved routers only), `pause` |
-| Admin (`admin`) | `ArbitrageTimelock`, whose only proposer/executor is the governance multisig | `setExecutor`, `setRouter`, `transferAdmin`, `rescueToken`, `unpause`, schedule/execute a recipient change (extra 24h on-chain delay) |
-| Profit recipient | Cold address (`PROFIT_RECIPIENT`) | Receives realized profit and rescued tokens |
+| Role                         | Holder                                                                       | Can                                                                                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Executor (`executors[addr]`) | Hot bot key (`OPERATOR_ADDRESS`, signs with `PRIVATE_KEY`)                   | `initiateFlashLoan`, `executeCapitalArbitrage` (profit-or-revert, approved routers only), `pause`                                     |
+| Admin (`admin`)              | `ArbitrageTimelock`, whose only proposer/executor is the governance multisig | `setExecutor`, `setRouter`, `transferAdmin`, `rescueToken`, `unpause`, schedule/execute a recipient change (extra 24h on-chain delay) |
+| Profit recipient             | Cold address (`PROFIT_RECIPIENT`)                                            | Receives realized profit and rescued tokens                                                                                           |
 
 The contract enforces:
 
