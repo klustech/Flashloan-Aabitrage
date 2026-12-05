@@ -4,7 +4,13 @@ metadata:
   name: bot-logic-deploy
   namespace: flashloan-arb
 spec:
-  replicas: 2
+  # Exactly one signer. Every replica would load the same PRIVATE_KEY, and the
+  # bot has no leader election, so two pods would race for nonces and submit
+  # competing bundles. Recreate stops the old pod before a rollout starts the
+  # new one, so two signers never overlap during a deploy either.
+  replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: bot-logic
@@ -39,15 +45,16 @@ spec:
                 secretKeyRef:
                   name: arb-secrets
                   key: MAINNET_WEBSOCKET
-            - name: REDIS_HOST
-              value: "redis"
-            - name: REDIS_PORT
-              value: "6379"
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: arb-secrets
                   key: REDIS_PASSWORD
+            # server/utils/redisClient.js reads only REDIS_URL. $(REDIS_PASSWORD)
+            # is expanded by Kubernetes from the variable above; keep the
+            # password URL-safe (letters and digits).
+            - name: REDIS_URL
+              value: "redis://:$(REDIS_PASSWORD)@redis:6379"
           resources:
             requests:
               cpu: "250m"
